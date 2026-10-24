@@ -46,6 +46,24 @@ Notes:
   game forward. It is not bound yet. Docs: https://matsuoinstitute.github.io/cabt/api.html
 - `AllCard` (card metadata) aborts in this build; use the names in replay frames.
 
+### Building the engine from source
+
+The engine source (`ptcg_engine_playground.zip`, in the Playground's Data tab)
+is licensed for competition use only. Each teammate downloads it from Kaggle.
+Never commit it, or anything built from it. `*.zip`, `ptcgProgram*/` and
+`build/` are gitignored.
+
+```sh
+CABT_SRC=/path/to/ptcgProgram scripts/build_engine.sh   # about 8 s
+export CABT_LIB=$PWD/build/libcg.dylib                  # .so on Linux
+```
+
+`tests/parity/parity.py` checks a build against the shipped library. A shim
+makes `std::random_device` deterministic (macOS only), each game is replayed
+with the same seed and moves on both engines, and every observation is
+compared. As of Oct 24 the source build matches the shipped one on 925/925
+games.
+
 Agents use the Kaggle signature `agent(obs) -> list[int]`, so the same agent
 works for local play and for submission.
 

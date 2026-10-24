@@ -55,14 +55,17 @@ def _default_lib_path() -> Path:
     return d / "libcg.so"
 
 
-_lib: ctypes.CDLL | None = None
+_libs: dict[Path, ctypes.CDLL] = {}
 
 
-def lib() -> ctypes.CDLL:
-    """Load and initialize the engine library once per process."""
-    global _lib
-    if _lib is None:
-        src = Path(os.environ.get("CABT_LIB") or _default_lib_path())
+def lib(src: str | os.PathLike | None = None) -> ctypes.CDLL:
+    """Load and initialize an engine library once per process.
+
+    Defaults to $CABT_LIB, else the library shipped with kaggle-environments.
+    Different paths load as independent engines.
+    """
+    src = Path(src or os.environ.get("CABT_LIB") or _default_lib_path()).resolve()
+    if src not in _libs:
         # Load a private copy. kaggle_environments' own sim.py dlopens the same
         # file and calls GameInitialize(); a second init on one image corrupts
         # engine state ("buffer full" abort). A copy is a distinct image.
@@ -84,8 +87,8 @@ def lib() -> ctypes.CDLL:
         l.Select.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.c_int]
         l.VisualizeData.restype = ctypes.c_char_p
         l.VisualizeData.argtypes = [ctypes.c_void_p]
-        _lib = l
-    return _lib
+        _libs[src] = l
+    return _libs[src]
 
 
 class EngineError(RuntimeError):
@@ -103,6 +106,7 @@ class Game:
     deck0: list[int]
     deck1: list[int]
     reverse: bool = False
+    engine: ctypes.CDLL | None = field(default=None, repr=False)
     obs: dict = field(init=False)
     search_input: bytes = field(init=False, repr=False)
     _ptr: int | None = field(init=False, default=None, repr=False)
@@ -110,16 +114,18 @@ class Game:
     def __post_init__(self) -> None:
         if len(self.deck0) != 60 or len(self.deck1) != 60:
             raise ValueError("decks must contain 60 cards")
+        if self.engine is None:
+            self.engine = lib()
         cards = self.deck0 + self.deck1
         arg = (ctypes.c_int * 120)(*cards)
-        start = (lib().BattleStartReverse if self.reverse else lib().BattleStart)(arg)
+        start = (self.engine.BattleStartReverse if self.reverse else self.engine.BattleStart)(arg)
         if not start.battlePtr:
             raise EngineError(f"deck error: player {start.errorPlayer}, type {start.errorType}")
         self._ptr = start.battlePtr
         self._refresh()
 
     def _refresh(self) -> None:
-        sd = lib().GetBattleData(self._ptr)
+        sd = self.engine.GetBattleData(self._ptr)
         self.obs = json.loads(sd.json)
         self.search_input = ctypes.string_at(sd.data, sd.count)
 
@@ -138,7 +144,7 @@ class Game:
 
     def select(self, choice: list[int]) -> dict:
         arg = (ctypes.c_int * len(choice))(*choice)
-        err = lib().Select(self._ptr, arg, len(choice))
+        err = self.engine.Select(self._ptr, arg, len(choice))
         if err != 0:
             raise EngineError(f"Select({choice}) failed with code {err}")
         self._refresh()
@@ -146,11 +152,11 @@ class Game:
 
     def replay(self) -> list[dict]:
         """Full-information frames for the visualizer / ground-truth labels."""
-        return json.loads(lib().VisualizeData(self._ptr))
+        return json.loads(self.engine.VisualizeData(self._ptr))
 
     def close(self) -> None:
         if self._ptr is not None:
-            lib().BattleFinish(self._ptr)
+            self.engine.BattleFinish(self._ptr)
             self._ptr = None
 
     def __enter__(self) -> Game:

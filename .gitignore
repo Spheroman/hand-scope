@@ -13,3 +13,8 @@ wandb/
 *.pt
 
 .DS_Store
+
+# cabt engine source: competition-use-only license, do not commit (download from Kaggle)
+*.zip
+ptcgProgram*/
+engine-src/
