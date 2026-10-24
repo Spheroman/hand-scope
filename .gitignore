@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# training artifacts
+runs/
+checkpoints/
+wandb/
+*.pt
+
+.DS_Store

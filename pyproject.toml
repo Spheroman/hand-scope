@@ -1,0 +1,24 @@
+[project]
+name = "hand-scope"
+version = "0.1.0"
+description = "Does opponent modeling help a Pokémon TCG agent? Belief-head ablation on the Kaggle PTCG simulator."
+authors = [
+    { name = "Jack Wen", email = "jackwen04@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "kaggle-environments",
+    "numpy>=2.5.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+kaggle-environments = { git = "https://github.com/Kaggle/kaggle-environments", rev = "f994f2050d" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

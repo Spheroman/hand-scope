@@ -1,0 +1,163 @@
+"""Direct ctypes binding to the cabt engine, bypassing kaggle_environments.
+
+The stock `kaggle_environments.envs.cabt` wrapper keeps one battle in a global
+`Battle` class and routes every step through the kaggle env loop. Here each
+`Game` owns its own battle pointer, so many games can run in one process and
+the per-step cost is one `Select` call plus one JSON decode.
+
+Only the shared library is reused from the installed kaggle-environments
+package; set CABT_LIB to point at a different build.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import platform
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+class _StartData(ctypes.Structure):
+    _fields_ = [
+        ("battlePtr", ctypes.c_void_p),
+        ("errorPlayer", ctypes.c_int),
+        ("errorType", ctypes.c_int),
+    ]
+
+
+class _SerialData(ctypes.Structure):
+    _fields_ = [
+        ("json", ctypes.c_char_p),
+        ("data", ctypes.POINTER(ctypes.c_ubyte)),
+        ("count", ctypes.c_int),
+        ("selectPlayer", ctypes.c_int),
+    ]
+
+
+def _default_lib_path() -> Path:
+    import importlib.util
+
+    # find_spec on the top-level package does not execute its __init__.
+    spec = importlib.util.find_spec("kaggle_environments")
+    if spec is None or spec.origin is None:
+        raise ImportError("kaggle-environments is not installed; set CABT_LIB")
+    d = Path(spec.origin).parent / "envs" / "cabt" / "cg"
+    system = platform.system()
+    if system == "Windows":
+        return d / "cg.dll"
+    if system == "Darwin":
+        return d / "libcg.dylib"
+    if platform.machine() in ("arm64", "aarch64"):
+        return d / "libcg-arm64.so"
+    return d / "libcg.so"
+
+
+_lib: ctypes.CDLL | None = None
+
+
+def lib() -> ctypes.CDLL:
+    """Load and initialize the engine library once per process."""
+    global _lib
+    if _lib is None:
+        src = Path(os.environ.get("CABT_LIB") or _default_lib_path())
+        # Load a private copy. kaggle_environments' own sim.py dlopens the same
+        # file and calls GameInitialize(); a second init on one image corrupts
+        # engine state ("buffer full" abort). A copy is a distinct image.
+        cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "hand_scope"
+        cache.mkdir(parents=True, exist_ok=True)
+        path = cache / f"{src.stem}-{src.stat().st_size}-{int(src.stat().st_mtime)}{src.suffix}"
+        if not path.exists():
+            shutil.copy2(src, path)
+        l = ctypes.cdll.LoadLibrary(str(path))
+        l.GameInitialize()
+        l.BattleStart.restype = _StartData
+        l.BattleStart.argtypes = [ctypes.POINTER(ctypes.c_int)]
+        l.BattleStartReverse.restype = _StartData
+        l.BattleStartReverse.argtypes = [ctypes.POINTER(ctypes.c_int)]
+        l.BattleFinish.argtypes = [ctypes.c_void_p]
+        l.GetBattleData.restype = _SerialData
+        l.GetBattleData.argtypes = [ctypes.c_void_p]
+        l.Select.restype = ctypes.c_int
+        l.Select.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.c_int]
+        l.VisualizeData.restype = ctypes.c_char_p
+        l.VisualizeData.argtypes = [ctypes.c_void_p]
+        _lib = l
+    return _lib
+
+
+class EngineError(RuntimeError):
+    pass
+
+
+@dataclass
+class Game:
+    """A single game (not a best-of-three match) between two 60-card decks.
+
+    `obs` is the observation for the player who must act next
+    (`obs["current"]["yourIndex"]`); it hides that player's opponent's hand.
+    """
+
+    deck0: list[int]
+    deck1: list[int]
+    reverse: bool = False
+    obs: dict = field(init=False)
+    search_input: bytes = field(init=False, repr=False)
+    _ptr: int | None = field(init=False, default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if len(self.deck0) != 60 or len(self.deck1) != 60:
+            raise ValueError("decks must contain 60 cards")
+        cards = self.deck0 + self.deck1
+        arg = (ctypes.c_int * 120)(*cards)
+        start = (lib().BattleStartReverse if self.reverse else lib().BattleStart)(arg)
+        if not start.battlePtr:
+            raise EngineError(f"deck error: player {start.errorPlayer}, type {start.errorType}")
+        self._ptr = start.battlePtr
+        self._refresh()
+
+    def _refresh(self) -> None:
+        sd = lib().GetBattleData(self._ptr)
+        self.obs = json.loads(sd.json)
+        self.search_input = ctypes.string_at(sd.data, sd.count)
+
+    @property
+    def to_move(self) -> int:
+        return self.obs["current"]["yourIndex"]
+
+    @property
+    def result(self) -> int:
+        """-1 while running, 0/1 for the winning seat, 2 for a draw."""
+        return self.obs["current"]["result"]
+
+    @property
+    def done(self) -> bool:
+        return self.result >= 0
+
+    def select(self, choice: list[int]) -> dict:
+        arg = (ctypes.c_int * len(choice))(*choice)
+        err = lib().Select(self._ptr, arg, len(choice))
+        if err != 0:
+            raise EngineError(f"Select({choice}) failed with code {err}")
+        self._refresh()
+        return self.obs
+
+    def replay(self) -> list[dict]:
+        """Full-information frames for the visualizer / ground-truth labels."""
+        return json.loads(lib().VisualizeData(self._ptr))
+
+    def close(self) -> None:
+        if self._ptr is not None:
+            lib().BattleFinish(self._ptr)
+            self._ptr = None
+
+    def __enter__(self) -> Game:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        self.close()
