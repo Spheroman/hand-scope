@@ -236,6 +236,9 @@ MAX_DRAGAPULTS = 2
 # Free retreat: the pivots that hold the Active spot until a Dragapult is ready.
 PIVOTS = (BUDEW, DUNSPARCE)
 SUPPORTERS = (LILLIES_DETERMINATION, BOSS_ORDERS, CRISPIN, ROSAS_ENCOURAGEMENT, JUDGE)
+# What Night Stretcher can return: a Pokemon or a basic Energy.
+RETRIEVABLE = frozenset({DREEPY, DRAKLOAK, DRAGAPULT_EX, MUNKIDORI, BUDEW, DUNSPARCE, DUDUNSPARCE,
+                         MEOWTH_EX, FEZANDIPITI_EX, FIRE, PSYCHIC, DARKNESS})
 
 
 def _dragapults_in_play(player: dict) -> int:
@@ -258,17 +261,26 @@ def _wants(player: dict) -> list[int]:
     def missing(e: int, ids: tuple) -> bool:
         return e not in hand and any(p["id"] in ids and e in _missing_dive_energy(p) for p in board)
 
+    line = sum(p["id"] in DRAGAPULT_LINE for p in board) + (DREEPY in hand)
+    evolved = sum(p["id"] in (DRAKLOAK, DRAGAPULT_EX) for p in board)
+    drakloak = can_evolve(DREEPY) and DRAKLOAK not in hand
+
     wants = []
     if can_evolve(DRAKLOAK) and DRAGAPULT_EX not in hand and _dragapults_in_play(player) < MAX_DRAGAPULTS:
         wants.append(DRAGAPULT_EX)
     wants += [e for e in (FIRE, PSYCHIC) if missing(e, (DRAGAPULT_EX,))]
-    if can_evolve(DREEPY) and DRAKLOAK not in hand:
+    # Early Drakloaks are worth more than extra Dreepy: two evolved before the
+    # fourth Dreepy. A pivot comes before Dreepy so Poffin finds Budew early.
+    if drakloak and evolved < 2:
         wants.append(DRAKLOAK)
     if bench_space and not any(p["id"] in PIVOTS for p in board) and not hand & set(PIVOTS):
         wants += list(PIVOTS)
-    line = sum(p["id"] in DRAGAPULT_LINE for p in board) + (DREEPY in hand)
     if line < 3 and bench_space:
         wants.append(DREEPY)
+    if 3 <= line < 4 and bench_space and (evolved >= 2 or not drakloak):
+        wants.append(DREEPY)
+    if drakloak and evolved >= 2:
+        wants.append(DRAKLOAK)
     wants += [e for e in (FIRE, PSYCHIC) if e not in wants and missing(e, (DREEPY, DRAKLOAK))]
     if DARKNESS not in hand and any(p["id"] == MUNKIDORI and DARKNESS not in p.get("energies", []) for p in board):
         wants.append(DARKNESS)
@@ -293,13 +305,23 @@ def _best_bench_level(player: dict) -> int:
     return max((_attack_level(b) for b in player.get("bench", [])), default=0)
 
 
-def _should_retreat(player: dict) -> bool:
+def _wants_retreat(player: dict) -> bool:
+    """Is a better attacker waiting on the bench (Budew counts while no Dragapult is ready)?"""
     active = _active(player)
     level, best = _attack_level(active), _best_bench_level(player)
     if active and active["id"] == DRAGAPULT_EX:
         # Never give up a Dragapult's energy for Budew; only for a Phantom Dive.
         return best == 3 and level < 3
     return best > level
+
+
+def _should_retreat(player: dict, can_attack: bool) -> bool:
+    # Retreating discards energy, so only do it when the new Active attacks this turn.
+    return can_attack and _wants_retreat(player)
+
+
+# Energy needed to retreat (inferred from when the engine offers RETREAT); default 1.
+RETREAT_COST = {BUDEW: 0, DUNSPARCE: 0, DUDUNSPARCE: 3}
 
 
 EX_IDS = frozenset({DRAGAPULT_EX, MEOWTH_EX, FEZANDIPITI_EX})
@@ -353,6 +375,10 @@ def _ko_value(p: dict, damage: int) -> float:
 def _attach_score(player: dict, target: dict, energy: int | None, is_active: bool) -> float:
     """Lower is better; None-like large value (99) means don't attach."""
     tid = target["id"]
+    # Pay for a retreat into a better attacker first, even a turn early (going
+    # first, turn 1's attachment readies the retreat into Budew for turn 3).
+    if is_active and _wants_retreat(player) and len(target.get("energies", [])) < RETREAT_COST.get(tid, 1):
+        return -5.0
     if tid in DRAGAPULT_LINE:
         missing = _missing_dive_energy(target)
         if energy in missing:
@@ -364,9 +390,6 @@ def _attach_score(player: dict, target: dict, energy: int | None, is_active: boo
             return 1.0  # any energy enables Jet Headbutt
     if tid == MUNKIDORI and energy == DARKNESS and DARKNESS not in target.get("energies", []):
         return 0.0
-    # Spare energy only pays a retreat into a better attacker; pivots retreat free.
-    if is_active and tid not in PIVOTS and _should_retreat(player):
-        return 2.0
     return 99.0
 
 
@@ -395,6 +418,32 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
     20. End turn
     """
     rng = random.Random(seed)
+    # Per game: has the opponent's Dragapult started attacking? Until then the
+    # opponent is expected to Itchy Pollen us, so items are dumped, not saved.
+    game = {"turn": -1, "opp_dragapult_attacked": False}
+
+    def _note_turn(obs: dict) -> None:
+        turn = obs["current"]["turn"]
+        if turn < game["turn"]:  # a new game in the same match
+            game["opp_dragapult_attacked"] = False
+        game["turn"] = turn
+        # The heuristic always attacks when it can, so an energized opposing
+        # Dragapult ex in the Active spot at our turn has attacked.
+        opp_active = _active(_opp_player(obs))
+        if opp_active and opp_active["id"] == DRAGAPULT_EX and opp_active.get("energies"):
+            game["opp_dragapult_attacked"] = True
+
+    def _dump_item(cid: int, me: dict, opp: dict, bench_full: bool) -> tuple[int, float] | None:
+        """Item-dump priority, or None when the item has nothing to do yet."""
+        if cid in (ULTRA_BALL, POKE_PAD):
+            return (2, rng.random())
+        if cid == BUDDY_BUDDY_POFFIN and not bench_full:
+            return (1, rng.random())
+        if cid == NIGHT_STRETCHER and any(c["id"] in RETRIEVABLE for c in me.get("discard", [])):
+            return (1, rng.random())
+        if cid == CRUSHING_HAMMER and any(p.get("energies") for p in _board(opp)):
+            return (4, rng.random())
+        return None
 
     def _score_main_option(opt: dict, obs: dict, options: list[dict], wants: list[int], planned: bool) -> tuple[int, float]:
         """Return (priority, tiebreak) — lower priority = do first."""
@@ -426,6 +475,10 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
 
         if otype == OPT_PLAY:
             cid = _hand_ids(obs)[opt["index"]] if "index" in opt else None
+            if not game["opp_dragapult_attacked"]:
+                dumped = _dump_item(cid, me, opp, bench_full)
+                if dumped is not None:
+                    return dumped
             # Tutors only when the board needs a card they can find.
             if cid == ULTRA_BALL:
                 if DRAGAPULT_EX in wants and _unseen(me, deck, DRAGAPULT_EX) > 0:
@@ -444,8 +497,9 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
                     return (1, rng.random())
                 return (NEVER, 0.0)
             if cid == NIGHT_STRETCHER:
-                if any(c["id"] in wants for c in me.get("discard", [])):
-                    return (1, rng.random())
+                # Last resort before retreat/attack: only if this turn's draws didn't find it.
+                if any(c["id"] in wants and c["id"] in RETRIEVABLE for c in me.get("discard", [])):
+                    return (8, 1.5)
                 return (NEVER, 0.0)
             if cid in (UNFAIR_STAMP, SPECIAL_RED_CARD):
                 opp_hand = opp["handCount"]
@@ -518,7 +572,9 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
 
         if otype == OPT_RETREAT:
             # Retreating discards energy, so only do it to bring up a better attacker.
-            return (9, rng.random()) if _should_retreat(me) else (NEVER, 0.0)
+            # Turn 1 (going first) has no attack, so hold the retreat until turn 3.
+            can_attack = obs["current"]["turn"] >= 2
+            return (9, rng.random()) if _should_retreat(me, can_attack) else (NEVER, 0.0)
 
         if otype == OPT_END:
             return (20, 0.0)
@@ -537,6 +593,7 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
         if s["type"] == SEL_MAIN:
             me, opp = _my_player(obs), _opp_player(obs)
             wants = _wants(me)
+            _note_turn(obs)
             planned = _lillies_planned(obs, me, opp, wants)
             scored = [(i, _score_main_option(opt, obs, options, wants, planned)) for i, opt in enumerate(options)]
             scored.sort(key=lambda x: x[1])
