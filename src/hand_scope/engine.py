@@ -80,6 +80,9 @@ def lib(src: str | os.PathLike | None = None) -> ctypes.CDLL:
         l.BattleStart.argtypes = [ctypes.POINTER(ctypes.c_int)]
         l.BattleStartReverse.restype = _StartData
         l.BattleStartReverse.argtypes = [ctypes.POINTER(ctypes.c_int)]
+        if hasattr(l, "BattleStartSeeded"):  # source builds only (scripts/engine_seed.cpp)
+            l.BattleStartSeeded.restype = _StartData
+            l.BattleStartSeeded.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.c_uint64]
         l.BattleFinish.argtypes = [ctypes.c_void_p]
         l.GetBattleData.restype = _SerialData
         l.GetBattleData.argtypes = [ctypes.c_void_p]
@@ -95,18 +98,27 @@ class EngineError(RuntimeError):
     pass
 
 
+def supports_seed(engine: ctypes.CDLL | None = None) -> bool:
+    """True for source builds, whose battles can be replayed from a seed."""
+    return hasattr(engine or lib(), "BattleStartSeeded")
+
+
 @dataclass
 class Game:
     """A single game (not a best-of-three match) between two 60-card decks.
 
     `obs` is the observation for the player who must act next
     (`obs["current"]["yourIndex"]`); it hides that player's opponent's hand.
+
+    With `seed`, every shuffle and coin flip is fixed, so the same seed and the
+    same choices replay the same game. Needs a source build (`supports_seed`).
     """
 
     deck0: list[int]
     deck1: list[int]
     reverse: bool = False
     engine: ctypes.CDLL | None = field(default=None, repr=False)
+    seed: int | None = None
     obs: dict = field(init=False)
     search_input: bytes = field(init=False, repr=False)
     _ptr: int | None = field(init=False, default=None, repr=False)
@@ -118,7 +130,12 @@ class Game:
             self.engine = lib()
         cards = self.deck0 + self.deck1
         arg = (ctypes.c_int * 120)(*cards)
-        start = (self.engine.BattleStartReverse if self.reverse else self.engine.BattleStart)(arg)
+        if self.seed is not None:
+            if not supports_seed(self.engine):
+                raise EngineError("seeded games need the source-built engine: see scripts/build_engine.sh, then set CABT_LIB")
+            start = self.engine.BattleStartSeeded(arg, int(self.reverse), self.seed % 2**64)
+        else:
+            start = (self.engine.BattleStartReverse if self.reverse else self.engine.BattleStart)(arg)
         if not start.battlePtr:
             raise EngineError(f"deck error: player {start.errorPlayer}, type {start.errorType}")
         self._ptr = start.battlePtr
