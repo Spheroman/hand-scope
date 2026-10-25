@@ -16,11 +16,13 @@ from __future__ import annotations
 import argparse
 import collections
 import ctypes
+import functools
 import json
 import os
 import random
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -97,6 +99,18 @@ def random_deck(rng: random.Random, cards: list[dict]) -> list[int]:
     return deck
 
 
+def decks_for_game(i: int, cards: list[dict]) -> tuple[list[int], list[int]]:
+    rng = random.Random(1000 + i)
+    if i % 10 == 0:
+        return SAMPLE_DECK, SAMPLE_DECK
+    d0, d1 = random_deck(rng, cards), random_deck(rng, cards)
+    if i % 10 == 5:  # mirror of the matchup we train on
+        by_name = {c["name"]: c["cardId"] for c in cards}
+        dragapult = [by_name["Dreepy"]] * 4 + [by_name["Drakloak"]] * 3 + [by_name["Dragapult ex"]] * 3
+        d0, d1 = dragapult + d0[10:], dragapult + d1[10:]
+    return d0, d1
+
+
 def play(engine, decks, seed: int, actions: list[list[int]] | None, reverse: bool = False):
     """Play with a seeded shim. If `actions` is None choose randomly and record."""
     shim.rd_shim_seed(seed)
@@ -171,12 +185,30 @@ def compare(ea, eb, decks, seed, reverse: bool = False):
     return "same", f"{len(fa) - 1} steps"
 
 
+_worker: dict = {}
+
+
+def _init_worker(a: str, b: str, cards: list[dict]) -> None:
+    # Workers inherit DYLD_INSERT_LIBRARIES, so the shim is loaded; seeds are per process.
+    _worker.update(ea=lib(a), eb=lib(b), cards=cards)
+
+
+def _parity_game(i: int) -> tuple[int, str | None, str | None]:
+    """(game index, status, detail); status None means the deck was illegal."""
+    try:
+        status, detail = compare(_worker["ea"], _worker["eb"], decks_for_game(i, _worker["cards"]), 1000 + i, reverse=i % 2 == 1)
+    except EngineError:
+        return i, None, None
+    return i, status, detail
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--a", required=True, help="reference engine (e.g. the shipped libcg)")
     p.add_argument("--b", required=True, help="candidate engine (e.g. source build)")
     p.add_argument("--games", type=int, default=300)
     p.add_argument("--max-id", type=int, default=2000)
+    p.add_argument("--workers", type=int, default=os.cpu_count(), help="parallel processes for the game comparison")
     args = p.parse_args()
 
     ea, eb = lib(args.a), lib(args.b)
@@ -187,17 +219,7 @@ def main() -> None:
     eb.AllCard.restype = ctypes.c_char_p
     cards = [c for c in json.loads(eb.AllCard()) if c["cardId"] in pa & pb]
 
-    by_name = {c["name"]: c["cardId"] for c in cards}
-    dragapult = [by_name["Dreepy"]] * 4 + [by_name["Drakloak"]] * 3 + [by_name["Dragapult ex"]] * 3
-
-    def decks_for(i: int) -> tuple[list[int], list[int]]:
-        rng = random.Random(1000 + i)
-        if i % 10 == 0:
-            return SAMPLE_DECK, SAMPLE_DECK
-        d0, d1 = random_deck(rng, cards), random_deck(rng, cards)
-        if i % 10 == 5:  # mirror of the matchup we train on
-            d0, d1 = dragapult + d0[10:], dragapult + d1[10:]
-        return d0, d1
+    decks_for = functools.partial(decks_for_game, cards=cards)
 
     # The shim must make each engine reproduce itself, and a different seed
     # must be detected, or nothing below means anything.
@@ -222,11 +244,10 @@ def main() -> None:
     results = collections.Counter()
     examples: dict[str, list[str]] = collections.defaultdict(list)
     skipped = 0
-    for i in range(args.games):
-        decks = decks_for(i)
-        try:
-            status, detail = compare(ea, eb, decks, 1000 + i, reverse=i % 2 == 1)
-        except EngineError:
+    with ProcessPoolExecutor(args.workers, initializer=_init_worker, initargs=(args.a, args.b, cards)) as pool:
+        outcomes = sorted(pool.map(_parity_game, range(args.games), chunksize=8))
+    for i, status, detail in outcomes:
+        if status is None:
             skipped += 1  # deck rejected by deck rules
             continue
         results[status] += 1

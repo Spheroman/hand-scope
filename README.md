@@ -61,8 +61,9 @@ export CABT_LIB=$PWD/build/libcg.dylib                  # .so on Linux
 `tests/parity/parity.py` checks a build against the shipped library. A shim
 makes `std::random_device` deterministic (macOS only), each game is replayed
 with the same seed and moves on both engines, and every observation is
-compared. As of Oct 24 the source build matches the shipped one on 925/925
-games.
+compared. As of Oct 25 the source build matches the shipped one on 925/925
+games (`--games 1000`, about 7 s). Games run in parallel processes, one per
+core by default (`--workers N`).
 
 Agents use the Kaggle signature `agent(obs) -> list[int]`, so the same agent
 works for local play and for submission.
