@@ -13,7 +13,7 @@ p = argparse.ArgumentParser()
 p.add_argument("--games", type=int, default=500)
 args = p.parse_args()
 
-agents = (random_agent(seed=0), random_agent(seed=1))
+agents = (random_agent(SAMPLE_DECK, seed=0), random_agent(SAMPLE_DECK, seed=1))
 t = time.perf_counter()
 for _ in range(args.games):
     play_game(agents, (SAMPLE_DECK, SAMPLE_DECK))
