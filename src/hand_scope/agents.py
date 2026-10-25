@@ -279,6 +279,13 @@ def _wants(player: dict) -> list[int]:
         wants.append(DREEPY)
     if 3 <= line < 4 and bench_space and (evolved >= 2 or not drakloak):
         wants.append(DREEPY)
+    # Half a Dunsparce line is dead weight: holding one half, want the other.
+    have_dunsparce = DUNSPARCE in hand or any(p["id"] == DUNSPARCE for p in board)
+    have_dudunsparce = DUDUNSPARCE in hand or any(p["id"] == DUDUNSPARCE for p in board)
+    if have_dunsparce and not have_dudunsparce:
+        wants.append(DUDUNSPARCE)
+    if DUDUNSPARCE in hand and not have_dunsparce and bench_space and DUNSPARCE not in wants:
+        wants.append(DUNSPARCE)
     if drakloak and evolved >= 2:
         wants.append(DRAKLOAK)
     wants += [e for e in (FIRE, PSYCHIC) if e not in wants and missing(e, (DREEPY, DRAKLOAK))]
