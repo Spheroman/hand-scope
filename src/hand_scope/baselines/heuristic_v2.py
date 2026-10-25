@@ -1,4 +1,5 @@
 # Frozen snapshot of hand_scope/agents.py — do not edit.
+# Deck frozen retroactively with Dunsparce ID 305, the deck this snapshot was built on.
 # heuristic_v2: gated/targeted Boss's Orders, KO-first Phantom Dive spread, targeted Crushing Hammer, supporter priorities
 
 """Baseline agents.
@@ -14,7 +15,7 @@ from __future__ import annotations
 import random
 from collections.abc import Callable
 
-from hand_scope.decks import DRAGAPULT_DECK
+DRAGAPULT_DECK: list[int] = [119, 119, 119, 119, 120, 120, 120, 120, 121, 121, 121, 112, 112, 235, 235, 305, 66, 1071, 140, 1227, 1227, 1227, 1227, 1182, 1182, 1182, 1198, 1198, 1240, 1213, 1086, 1086, 1086, 1086, 1152, 1152, 1152, 1152, 1120, 1120, 1120, 1121, 1121, 1121, 1097, 1097, 1097, 1080, 1413, 1260, 1260, 2, 2, 2, 5, 5, 5, 7, 7, 7]  # frozen with this snapshot
 
 Agent = Callable[[dict], list[int]]
 

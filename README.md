@@ -65,17 +65,43 @@ compared. As of Oct 25 the source build matches the shipped one on 925/925
 games (`--games 1000`, about 7 s). Games run in parallel processes, one per
 core by default (`--workers N`).
 
+#### Seeded games
+
+The build compiles `scripts/engine_seed.cpp`, which includes the engine source
+unchanged and adds `BattleStartSeeded`. `Game(deck0, deck1, seed=n)` then fixes
+every shuffle and coin flip: the same seed and the same moves replay the same
+game, also when many games run interleaved in one process. Unseeded games are
+unchanged (that's what the parity check covers). The shipped library has no
+seeding; `Game(seed=...)` raises there.
+
 Agents use the Kaggle signature `agent(obs) -> list[int]`, so the same agent
 works for local play and for submission.
+
+## Evaluating agents
+
+```sh
+uv run python scripts/arena.py heuristic heuristic_v5 random --games 10000
+uv run python scripts/arena.py heuristic heuristic_v5 --replay 17   # rerun one game
+uv run python scripts/snapshot.py "what changed"                    # freeze agents.py as heuristic_vN
+```
+
+- `heuristic` is the working copy in `agents.py`; `heuristic_vN` are frozen
+  snapshots in `src/hand_scope/baselines/`, each with the deck it was built on.
+  Pairings on different decks are refused unless `--allow-mixed-decks`.
+- With `CABT_LIB` set to the source build, games are seeded: deal `i // 2` is
+  played once from each seat, and reruns give identical results. On the shipped
+  library games are unseeded; read the confidence interval, not single games.
+- Results are win rates with 95% Wilson intervals; seats alternate.
 
 ## Layout
 
 ```
 src/hand_scope/
-  engine.py   ctypes binding to libcg
-  agents.py   baseline agents (random; heuristic TODO)
+  engine.py   ctypes binding to libcg (seeded games on source builds)
+  agents.py   random and heuristic agents (the heuristic's working copy)
+  baselines/  frozen heuristic snapshots + registry
   play.py     game runner
-  decks.py    deck lists (Dragapult TODO)
-scripts/      benchmarks, eval harness
-tests/
+  decks.py    the Dragapult list and card IDs
+scripts/      arena, snapshot, engine build (+ engine_seed.cpp), benchmarks
+tests/        engine and agent tests; parity/ engine parity check
 ```

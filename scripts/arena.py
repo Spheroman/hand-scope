@@ -1,10 +1,15 @@
 """Round-robin between registered agents, in parallel, with seats alternated.
 
-    uv run python scripts/arena.py heuristic heuristic_v1 random --games 2000
+    uv run python scripts/arena.py heuristic heuristic_v5 random --games 2000
 
-Each pairing plays --games games; half with each agent in seat 0. The engine
-shuffles with std::random_device, so games are not reproducible from seeds and
-the confidence interval is the thing to read.
+Each pairing plays --games games. With a source-built engine (CABT_LIB pointing
+at build/libcg.*) games are seeded: game i uses seed --seed + i // 2, so every
+deal is played twice with the seats swapped, and any game can be replayed
+exactly with `--replay i`. On the shipped engine games are not reproducible and
+only the confidence interval means anything.
+
+Each agent plays its own deck (snapshots carry the deck they were built on);
+pairings whose decks differ are refused unless --allow-mixed-decks.
 """
 
 from __future__ import annotations
@@ -16,26 +21,29 @@ import os
 import time
 from concurrent.futures import ProcessPoolExecutor
 
-from hand_scope.decks import DRAGAPULT_DECK
+
+def game_seed(base: int | None, i: int) -> int | None:
+    return None if base is None else base + i // 2
 
 
-def _play_chunk(a: str, b: str, start: int, count: int) -> tuple[float, int]:
-    """Play games start..start+count between a and b. Returns (a's score, games)."""
-    from hand_scope.baselines import registry
+def play_game(a: str, b: str, i: int, base_seed: int | None) -> tuple[float, int]:
+    """Game i of the a-vs-b pairing. Returns (a's score, a's seat)."""
+    from hand_scope.baselines import decks, registry
     from hand_scope.engine import Game
 
-    agents = registry()
-    score = 0.0
-    for i in range(start, start + count):
-        pa = agents[a](DRAGAPULT_DECK, seed=2 * i)
-        pb = agents[b](DRAGAPULT_DECK, seed=2 * i + 1)
-        a_seat = i % 2
-        seats = (pa, pb) if a_seat == 0 else (pb, pa)
-        with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
-            while not g.done:
-                g.select(seats[g.to_move](g.obs))
-            score += 0.5 if g.result == 2 else float(g.result == a_seat)
-    return score, count
+    agents, dk = registry(), decks()
+    pa = agents[a](dk[a], seed=2 * i)
+    pb = agents[b](dk[b], seed=2 * i + 1)
+    a_seat = i % 2
+    seats, seat_decks = ((pa, pb), (dk[a], dk[b])) if a_seat == 0 else ((pb, pa), (dk[b], dk[a]))
+    with Game(*seat_decks, seed=game_seed(base_seed, i)) as g:
+        while not g.done:
+            g.select(seats[g.to_move](g.obs))
+        return (0.5 if g.result == 2 else float(g.result == a_seat)), a_seat
+
+
+def _play_chunk(a: str, b: str, start: int, count: int, base_seed: int | None) -> tuple[float, int]:
+    return sum(play_game(a, b, i, base_seed)[0] for i in range(start, start + count)), count
 
 
 def wilson(p: float, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -46,21 +54,43 @@ def wilson(p: float, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 def main() -> None:
-    from hand_scope.baselines import registry
+    from hand_scope.baselines import decks, registry
+    from hand_scope.engine import supports_seed
 
     known = registry()
     p = argparse.ArgumentParser()
     p.add_argument("agents", nargs="+", choices=list(known))
     p.add_argument("--games", type=int, default=2000, help="games per pairing")
     p.add_argument("--workers", type=int, default=os.cpu_count())
+    p.add_argument("--seed", type=int, default=0, help="base seed (source-built engine only)")
+    p.add_argument("--unseeded", action="store_true", help="draw shuffles from std::random_device")
+    p.add_argument("--allow-mixed-decks", action="store_true")
+    p.add_argument("--replay", type=int, metavar="I", help="replay game I of the first pairing and print the result")
     args = p.parse_args()
 
+    seeded = not args.unseeded and supports_seed()
+    base_seed = args.seed if seeded else None
+    if not args.unseeded and not seeded:
+        print("note: shipped engine, games are unseeded (build the engine and set CABT_LIB to seed them)")
+
+    dk = decks()
     pairs = list(itertools.combinations(args.agents, 2))
+    for a, b in pairs:
+        if dk[a] != dk[b] and not args.allow_mixed_decks:
+            p.error(f"{a} and {b} were built on different decks; pass --allow-mixed-decks to compare anyway")
+
+    if args.replay is not None:
+        a, b = pairs[0]
+        score, seat = play_game(a, b, args.replay, base_seed)
+        print(f"game {args.replay} (seed {game_seed(base_seed, args.replay)}): {a} in seat {seat} scored {score}")
+        return
+
     chunk = max(2, -(-args.games // (args.workers * 4)) // 2 * 2)
     t = time.perf_counter()
     with ProcessPoolExecutor(args.workers) as pool:
         futures = {
-            (a, b): [pool.submit(_play_chunk, a, b, s, min(chunk, args.games - s)) for s in range(0, args.games, chunk)]
+            (a, b): [pool.submit(_play_chunk, a, b, s, min(chunk, args.games - s), base_seed)
+                     for s in range(0, args.games, chunk)]
             for a, b in pairs
         }
         results = {}
@@ -70,7 +100,8 @@ def main() -> None:
     elapsed = time.perf_counter() - t
 
     total = sum(n for _, n in results.values())
-    print(f"{total} games in {elapsed:.1f}s ({total / elapsed:.0f} games/s, {args.workers} workers)\n")
+    how = f"seeded from {base_seed}" if seeded else "unseeded"
+    print(f"{total} games in {elapsed:.1f}s ({total / elapsed:.0f} games/s, {args.workers} workers, {how})\n")
     for (a, b), (wr, n) in results.items():
         lo, hi = wilson(wr, n)
         verdict = "" if lo <= 0.5 <= hi else ("  <- a better" if lo > 0.5 else "  <- b better")
