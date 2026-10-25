@@ -8,7 +8,7 @@ CARD_IDS = {
     "Dragapult ex": 121,
     "Munkidori": 112,
     "Budew": 235,
-    "Dunsparce": 305,
+    "Dunsparce": 65,  # TEF 128 (free retreat); 305 is a different Dunsparce
     "Dudunsparce": 66,
     "Meowth ex": 1071,
     "Fezandipiti ex": 140,
@@ -42,7 +42,7 @@ DRAGAPULT_DECK: list[int] = (
     + [121] * 3  # Dragapult ex
     + [112] * 2  # Munkidori
     + [235] * 2  # Budew
-    + [305] * 1  # Dunsparce
+    + [65] * 1   # Dunsparce
     + [66] * 1   # Dudunsparce
     + [1071] * 1 # Meowth ex
     + [140] * 1  # Fezandipiti ex

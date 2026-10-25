@@ -94,7 +94,7 @@ DRAKLOAK = 120
 DRAGAPULT_EX = 121
 MUNKIDORI = 112
 BUDEW = 235
-DUNSPARCE = 305
+DUNSPARCE = 65
 DUDUNSPARCE = 66
 MEOWTH_EX = 1071
 FEZANDIPITI_EX = 140
@@ -232,41 +232,111 @@ def _unseen(player: dict, deck: list[int], card_id: int) -> int:
     return deck.count(card_id) - seen
 
 
+MAX_DRAGAPULTS = 2
+# Free retreat: the pivots that hold the Active spot until a Dragapult is ready.
+PIVOTS = (BUDEW, DUNSPARCE)
+SUPPORTERS = (LILLIES_DETERMINATION, BOSS_ORDERS, CRISPIN, ROSAS_ENCOURAGEMENT, JUDGE)
+
+
+def _dragapults_in_play(player: dict) -> int:
+    return sum(p["id"] == DRAGAPULT_EX for p in _board(player))
+
+
 def _wants(player: dict) -> list[int]:
-    """Cards the board needs right now, most urgent first."""
+    """The desired-card list: what the board needs right now, most urgent first.
+
+    Drives tutor targets, Drakloak's Recon Directive pick, Night Stretcher and
+    whether Dudunsparce's Run Away Draw is worth it.
+    """
     hand = {c["id"] for c in player.get("hand", [])}
     board = _board(player)
+    bench_space = len(player.get("bench", [])) < player.get("benchMax", 5)
 
     def can_evolve(pid: int) -> bool:
         return any(p["id"] == pid and not p.get("appearThisTurn") for p in board)
 
+    def missing(e: int, ids: tuple) -> bool:
+        return e not in hand and any(p["id"] in ids and e in _missing_dive_energy(p) for p in board)
+
     wants = []
-    if can_evolve(DRAKLOAK) and DRAGAPULT_EX not in hand:
+    if can_evolve(DRAKLOAK) and DRAGAPULT_EX not in hand and _dragapults_in_play(player) < MAX_DRAGAPULTS:
         wants.append(DRAGAPULT_EX)
+    wants += [e for e in (FIRE, PSYCHIC) if missing(e, (DRAGAPULT_EX,))]
     if can_evolve(DREEPY) and DRAKLOAK not in hand:
         wants.append(DRAKLOAK)
+    if bench_space and not any(p["id"] in PIVOTS for p in board) and not hand & set(PIVOTS):
+        wants += list(PIVOTS)
     line = sum(p["id"] in DRAGAPULT_LINE for p in board) + (DREEPY in hand)
-    if line < 3 and len(player.get("bench", [])) < player.get("benchMax", 5):
+    if line < 3 and bench_space:
         wants.append(DREEPY)
-    for e in (FIRE, PSYCHIC):
-        if e not in hand and any(p["id"] in DRAGAPULT_LINE and e in _missing_dive_energy(p) for p in board):
-            wants.append(e)
+    wants += [e for e in (FIRE, PSYCHIC) if e not in wants and missing(e, (DREEPY, DRAKLOAK))]
+    if DARKNESS not in hand and any(p["id"] == MUNKIDORI and DARKNESS not in p.get("energies", []) for p in board):
+        wants.append(DARKNESS)
+    if not hand & set(SUPPORTERS):
+        wants += [LILLIES_DETERMINATION, BOSS_ORDERS]
     return wants
 
 
 def _attack_level(p: dict | None) -> int:
-    """2 = can Phantom Dive, 1 = Dragapult ex that can Jet Headbutt, 0 = no real attack."""
-    if p is None or p["id"] != DRAGAPULT_EX or not p.get("energies"):
+    """3 = Phantom Dive, 2 = Budew's Itchy Pollen (free item lock),
+    1 = Dragapult ex that can only Jet Headbutt, 0 = no real attack."""
+    if p is None:
         return 0
-    return 1 if _missing_dive_energy(p) else 2
+    if p["id"] == BUDEW:
+        return 2
+    if p["id"] != DRAGAPULT_EX or not p.get("energies"):
+        return 0
+    return 1 if _missing_dive_energy(p) else 3
 
 
 def _best_bench_level(player: dict) -> int:
     return max((_attack_level(b) for b in player.get("bench", [])), default=0)
 
 
+def _should_retreat(player: dict) -> bool:
+    active = _active(player)
+    level, best = _attack_level(active), _best_bench_level(player)
+    if active and active["id"] == DRAGAPULT_EX:
+        # Never give up a Dragapult's energy for Budew; only for a Phantom Dive.
+        return best == 3 and level < 3
+    return best > level
+
+
 EX_IDS = frozenset({DRAGAPULT_EX, MEOWTH_EX, FEZANDIPITI_EX})
-ATTACK_DAMAGE = {0: 0, 1: 70, 2: 200}
+ATTACK_DAMAGE = {0: 0, 1: 70, 2: 10, 3: 200}
+
+# Who goes Active when nothing can attack: pivots first, basic ex last.
+_LEAD_ORDER = {BUDEW: 0, DUNSPARCE: 1, MUNKIDORI: 2, DREEPY: 3, DUDUNSPARCE: 4, DRAKLOAK: 5}
+_BENCH_ORDER = {DREEPY: 0, BUDEW: 1, DUNSPARCE: 2, MUNKIDORI: 3}
+
+
+def _promote_key(p: dict) -> tuple:
+    """Higher is better: attack level, Phantom Dive readiness, then the lead order."""
+    return (_attack_level(p), *_dive_readiness(p), -_LEAD_ORDER.get(p["id"], 9 if p["id"] in EX_IDS else 6))
+
+
+def _boss_gain(me: dict, opp: dict) -> bool:
+    """Would gusting a benched Pokemon turn this turn's attack into a better KO?"""
+    dmg = ATTACK_DAMAGE[_attack_level(_active(me))]
+    opp_active = _active(opp)
+    here = _ko_value(opp_active, dmg) if opp_active else 0.0
+    return max((_ko_value(b, dmg) for b in opp.get("bench", [])), default=0.0) > here
+
+
+def _lillies_ok(me: dict) -> bool:
+    """Shuffle hand in, draw 6 (8 at six prizes): only a gain with a small hand."""
+    draw = 8 if len(me.get("prize", [])) == 6 else 6
+    return me["deckCount"] > 5 and len(me.get("hand", [])) - 1 < draw - 1
+
+
+def _lillies_planned(obs: dict, me: dict, opp: dict, wants: list[int]) -> bool:
+    """Lillie's will be this turn's supporter, so draw abilities should wait for it."""
+    hand = {c["id"] for c in me.get("hand", [])}
+    if LILLIES_DETERMINATION not in hand or obs["current"].get("supporterPlayed") or not _lillies_ok(me):
+        return False
+    if BOSS_ORDERS in hand and _boss_gain(me, opp):
+        return False
+    return not (CRISPIN in hand and any(e in wants for e in PHANTOM_DIVE_COST))
 
 
 def _prizes_for(p: dict) -> int:
@@ -294,17 +364,10 @@ def _attach_score(player: dict, target: dict, energy: int | None, is_active: boo
             return 1.0  # any energy enables Jet Headbutt
     if tid == MUNKIDORI and energy == DARKNESS and DARKNESS not in target.get("energies", []):
         return 0.0
-    # Spare energy only goes on an active that should retreat into a better attacker.
-    if is_active and _best_bench_level(player) > _attack_level(target):
+    # Spare energy only pays a retreat into a better attacker; pivots retreat free.
+    if is_active and tid not in PIVOTS and _should_retreat(player):
         return 2.0
     return 99.0
-
-
-def _find_card(obs: dict, options: list[dict], card_id: int) -> int | None:
-    for i, opt in enumerate(options):
-        if _option_card_id(obs, opt) == card_id:
-            return i
-    return None
 
 
 def _get_pokemon_at(player: dict, area: int, index: int) -> dict | None:
@@ -320,22 +383,20 @@ def _get_pokemon_at(player: dict, area: int, index: int) -> dict | None:
 def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -> Agent:
     """A rule-based agent for the Dragapult mirror.
 
-    Priority order during the main action phase:
-    1. Evolve (Dreepy -> Drakloak -> Dragapult ex)
-    2. Play search/draw items (Poffin, Ultra Ball, Night Stretcher, Poké Pad)
-    3. Play hand-disruption items when opponent has many cards
-       (Unfair Stamp, Special Red Card, Judge)
-    4. Play Crushing Hammer
-    5. Attach energy to the most-evolved attacker
-    6. Play supporters (Lillie's, Boss's, Crispin, Rosa's)
-    7. Use abilities (Munkidori, Budew, etc.)
-    8. Attack if possible
-    9. Retreat if active is not an attacker and bench has one
-    10. End turn
+    Main-phase order (lower first), each step gated by its own rule:
+    0. Drakloak/Dudunsparce draw abilities, then evolutions (a Drakloak uses
+       Recon Directive before evolving). If Lillie's is this turn's supporter,
+       evolve, play items and Lillie's first, then use the abilities.
+    1-4. Tutors for the desired-card list, disruption, Crushing Hammer
+    5. Energy attachment toward Phantom Dive
+    6. Supporters
+    9. Retreat into a better attacker (Budew/Dunsparce pivot for free)
+    10. Attack: Phantom Dive > Itchy Pollen > Jet Headbutt
+    20. End turn
     """
     rng = random.Random(seed)
 
-    def _score_main_option(opt: dict, obs: dict) -> tuple[int, float]:
+    def _score_main_option(opt: dict, obs: dict, options: list[dict], wants: list[int], planned: bool) -> tuple[int, float]:
         """Return (priority, tiebreak) — lower priority = do first."""
         me = _my_player(obs)
         opp = _opp_player(obs)
@@ -344,10 +405,21 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
         bench_full = _bench_count(me) >= me.get("benchMax", 5)
 
         if otype == OPT_EVOLVE:
-            # Evolve the Pokemon already holding the most Phantom Dive energy first.
             target = _get_attach_target(opt, me)
             if target is None:
                 return (0, 0.0)
+            card = _hand_ids(obs)[opt["index"]]
+            if card == DRAGAPULT_EX and _dragapults_in_play(me) >= MAX_DRAGAPULTS:
+                return (NEVER, 0.0)
+            if card == DUDUNSPARCE and opt.get("inPlayArea") == AREA_ACTIVE and not (wants and deck_sz >= 10):
+                return (NEVER, 0.0)  # keep the free-retreat pivot unless Run Away Draw will cash it in
+            # Let a Drakloak use Recon Directive before it evolves away, unless
+            # Lillie's is about to shuffle the Dragapult ex back into the deck.
+            ability_left = any(o["type"] == OPT_ABILITY and o.get("area") == opt.get("inPlayArea")
+                               and o.get("index") == opt.get("inPlayIndex") for o in options)
+            if target["id"] == DRAKLOAK and ability_left and not planned:
+                return (0, 50.0)
+            # Evolve the Pokemon already holding the most Phantom Dive energy first.
             dive, total = _dive_readiness(target)
             active_bonus = 0.5 if opt.get("inPlayArea") == AREA_ACTIVE else 0.0
             return (0, -(dive * 10 + total + active_bonus) + rng.random() * 0.01)
@@ -355,10 +427,11 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
         if otype == OPT_PLAY:
             cid = _hand_ids(obs)[opt["index"]] if "index" in opt else None
             # Tutors only when the board needs a card they can find.
-            wants = _wants(me)
             if cid == ULTRA_BALL:
                 if DRAGAPULT_EX in wants and _unseen(me, deck, DRAGAPULT_EX) > 0:
                     return (1, rng.random())
+                if DRAKLOAK in wants and _unseen(me, deck, DRAKLOAK) > 0:
+                    return (3, rng.random())  # after Poké Pad, which costs no discards
                 return (NEVER, 0.0)
             if cid == POKE_PAD:
                 if any(w in wants and _unseen(me, deck, w) > 0 for w in (DRAKLOAK, DREEPY)):
@@ -366,7 +439,8 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
                 return (NEVER, 0.0)
             if cid == BUDDY_BUDDY_POFFIN:
                 early = len(me.get("bench", [])) < 3
-                if not bench_full and (early or (DREEPY in wants and _unseen(me, deck, DREEPY) > 0)):
+                basics = any(w in wants and _unseen(me, deck, w) > 0 for w in (DREEPY, *PIVOTS))
+                if not bench_full and (early or basics):
                     return (1, rng.random())
                 return (NEVER, 0.0)
             if cid == NIGHT_STRETCHER:
@@ -393,23 +467,16 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
                 needs = any(e in wants for e in PHANTOM_DIVE_COST)
                 return (6, -0.5 if needs else 0.5)
             if cid == LILLIES_DETERMINATION:
-                # Shuffle hand in, draw 6 (8 at six prizes): only a gain with a small hand.
-                draw = 8 if len(me.get("prize", [])) == 6 else 6
-                kept = len(me.get("hand", [])) - 1
-                if deck_sz <= 5 or kept >= draw - 1:
+                if planned:
+                    return (4, 1.5)  # after this turn's items, before the draw abilities
+                if not _lillies_ok(me):
                     return (NEVER, 0.0)
-                return (6, kept * 0.01)
+                return (6, (len(me.get("hand", [])) - 1) * 0.01)
             if cid == ROSAS_ENCOURAGEMENT:
                 return (6, 0.3)
             if cid == BOSS_ORDERS:
                 # Only gust when it turns this turn's attack into a better KO.
-                dmg = ATTACK_DAMAGE[_attack_level(_active(me))]
-                opp_active = _active(opp)
-                here = _ko_value(opp_active, dmg) if opp_active else 0.0
-                there = max((_ko_value(b, dmg) for b in opp.get("bench", [])), default=0.0)
-                if there > here:
-                    return (6, -1.0)
-                return (NEVER, 0.0)
+                return (6, -1.0) if _boss_gain(me, opp) else (NEVER, 0.0)
             return (7, rng.random())
 
         if otype == OPT_ATTACH:
@@ -426,11 +493,15 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
         if otype == OPT_ABILITY:
             src = _get_pokemon_at(me, opt.get("area"), opt.get("index", 0))
             sid = src["id"] if src else None
-            if sid == DUDUNSPARCE:
-                # Run Away Draw: draw 3, shuffle Dudunsparce back. Only for a weak hand.
-                if len(me.get("hand", [])) <= 3 and deck_sz >= 10 and opt.get("area") == AREA_BENCH:
-                    return (8, rng.random())
-                return (NEVER, 0.0)
+            if sid in (DRAKLOAK, DUDUNSPARCE):
+                # Run Away Draw (draw 3, shuffle Dudunsparce away) only when the
+                # desired-card list has something left to find.
+                if deck_sz <= 5 or (sid == DUDUNSPARCE and not (wants and deck_sz >= 10)):
+                    return (NEVER, 0.0)
+                after_drakloak = 1.0 if sid == DUDUNSPARCE else 0.0
+                if planned:
+                    return (4, 2.0 + after_drakloak)  # right after Lillie's
+                return (0, 10.0 + after_drakloak)  # as soon as possible: before items and evolving
             if sid == MUNKIDORI:
                 # Adrena-Brain moves damage off our side; pointless at full HP.
                 if any(p["hp"] < p["maxHp"] for p in _board(me)):
@@ -447,9 +518,7 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
 
         if otype == OPT_RETREAT:
             # Retreating discards energy, so only do it to bring up a better attacker.
-            if _best_bench_level(me) > _attack_level(_active(me)):
-                return (9, rng.random())
-            return (NEVER, 0.0)
+            return (9, rng.random()) if _should_retreat(me) else (NEVER, 0.0)
 
         if otype == OPT_END:
             return (20, 0.0)
@@ -466,7 +535,10 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
 
         # Main action phase: pick the highest-priority action
         if s["type"] == SEL_MAIN:
-            scored = [(i, _score_main_option(opt, obs)) for i, opt in enumerate(options)]
+            me, opp = _my_player(obs), _opp_player(obs)
+            wants = _wants(me)
+            planned = _lillies_planned(obs, me, opp, wants)
+            scored = [(i, _score_main_option(opt, obs, options, wants, planned)) for i, opt in enumerate(options)]
             scored.sort(key=lambda x: x[1])
             return [scored[0][0]]
 
@@ -533,17 +605,15 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
 
                 return [max(range(len(options)), key=counter_rank)]
 
-            # Setup: put best basic on active / bench
-            if ctx == CTX_SETUP_ACTIVE:
-                for preferred in (BUDEW, DUNSPARCE, DREEPY):
-                    idx = _find_card(obs, options, preferred)
-                    if idx is not None:
-                        return [idx]
-            if ctx == CTX_SETUP_BENCH:
-                for preferred in (DREEPY, BUDEW, DUNSPARCE, MUNKIDORI):
-                    idx = _find_card(obs, options, preferred)
-                    if idx is not None:
-                        return [idx]
+            # Setup: lead with a pivot, bench Dreepy first; any basic ex goes last
+            if ctx in (CTX_SETUP_ACTIVE, CTX_SETUP_BENCH):
+                order = _LEAD_ORDER if ctx == CTX_SETUP_ACTIVE else _BENCH_ORDER
+
+                def setup_rank(i: int) -> int:
+                    cid = _option_card_id(obs, options[i])
+                    return 99 if cid in EX_IDS else order.get(cid, 50)
+
+                return [min(range(len(options)), key=setup_rank)]
             # Gust (Boss's Orders): the options are the opponent's bench
             me_i = obs["current"]["yourIndex"]
             if ctx in (CTX_SWITCH, CTX_TO_ACTIVE) and all(opt.get("playerIndex") == 1 - me_i for opt in options):
@@ -558,28 +628,15 @@ def heuristic_agent(deck: list[int] = DRAGAPULT_DECK, seed: int | None = None) -
 
                 return [max(range(len(options)), key=gust_rank)]
 
-            # Switching: promote the Dragapult ex closest to Phantom Dive
+            # Promotion (retreat or KO): best attacker; otherwise a pivot, ex last
             if ctx in (CTX_SWITCH, CTX_TO_ACTIVE):
                 me = _my_player(obs)
-                bench = me.get("bench", [])
-                best_i = None
-                best_key = (-1, -1)
-                for i, opt in enumerate(options):
-                    if opt.get("area") != AREA_BENCH:
-                        continue
-                    bi = opt.get("index", 0)
-                    if bi < len(bench) and bench[bi].get("id") == DRAGAPULT_EX:
-                        key = _dive_readiness(bench[bi])
-                        if key > best_key:
-                            best_key = key
-                            best_i = i
-                if best_i is not None:
-                    return [best_i]
-                # Fallback: any attacker
-                for preferred in (DRAKLOAK, FEZANDIPITI_EX):
-                    idx = _find_card(obs, options, preferred)
-                    if idx is not None:
-                        return [idx]
+
+                def promote_rank(i: int) -> tuple:
+                    p = _get_pokemon_at(me, options[i].get("area"), options[i].get("index", 0))
+                    return _promote_key(p) if p else (-1,)
+
+                return [max(range(len(options)), key=promote_rank)]
             # Attach target for an effect (Crispin, etc.); contextCard is the energy
             if ctx == CTX_ATTACH_FROM and s.get("contextCard"):
                 me = _my_player(obs)
