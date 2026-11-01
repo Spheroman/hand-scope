@@ -83,6 +83,7 @@ works for local play and for submission.
 uv run python scripts/arena.py heuristic heuristic_v5 random --games 10000
 uv run python scripts/arena.py heuristic heuristic_v5 --replay 17   # rerun one game
 uv run python scripts/snapshot.py "what changed"                    # freeze agents.py as heuristic_vN
+uv run python scripts/competency.py ppo:runs/arm1-s0/latest.pt     # pass/fail competency checks
 ```
 
 - `heuristic` is the working copy in `agents.py`; `heuristic_vN` are frozen
@@ -92,6 +93,53 @@ uv run python scripts/snapshot.py "what changed"                    # freeze age
   played once from each seat, and reruns give identical results. On the shipped
   library games are unseeded; read the confidence interval, not single games.
 - Results are win rates with 95% Wilson intervals; seats alternate.
+- `competency.py` checks for obvious failures, so far one: losing with an
+  empty deck in more than 1% of games against random or the newest heuristic
+  (exit code 1 on failure). Self-play games rarely run long enough to deck
+  out, so learned policies can lose this way against random play while still
+  beating the heuristic. Training evals log the same rate as
+  `deckout/<opponent>` in `metrics.jsonl`.
+
+## Training (PPO self-play)
+
+```sh
+export CABT_LIB=$PWD/build/libcg.dylib            # seeded games (recommended)
+uv run python scripts/train.py --run runs/arm1-s0 --seed 0 --iterations 500
+uv run python scripts/train.py --run runs/arm1-s0 --resume --iterations 1000
+uv run python scripts/arena.py ppo:runs/arm1-s0/latest.pt heuristic_v5 random --games 2000
+```
+
+This is arm 1 of the plan (no belief module):
+
+- **Actions.** The policy scores the options the engine offers, so the action
+  set is always exactly the legal one. Multi-pick selections are decided one
+  pick at a time, with a STOP choice once `minCount` picks are in. Picks with
+  a single legal choice skip the network and are not recorded.
+- **Network** (`rl/model.py`, about 0.57M parameters). A 3-layer transformer
+  over a global token (turn state, public counters, own hand / discard /
+  unseen-card counts, opponent discard, the selection prompt), the occupied
+  board slots, and one token per option. Each option token is scored to a
+  logit; the global token's output `h` feeds the value head (tanh, predicts
+  the final result) and is where the belief head will attach. Public
+  information only.
+- **Self-play.** Opponents are frozen snapshots from `<run>/pool/` (one every
+  `--snapshot-every` iterations), sampled with PFSP weights `(1 - win rate)^2`
+  so pool members that still beat us are played more. `--self-play F` mixes
+  in games against the current policy itself.
+- **PPO.** Reward is +1 / -1 / 0 at game end only; GAE with γ 0.995, λ 0.95;
+  clipped objective, entropy bonus, early stop on KL; bf16 autocast on MPS.
+  Rollout workers run CPU inference, batched across all of their games; the
+  learner runs on MPS. With `--overlap` (default) the next rollout is
+  collected while the learner updates, so each update uses games from the
+  weights one update old.
+- **Evaluation.** Every `--eval-every` iterations the policy plays (greedily)
+  random and the newest heuristic snapshot, seeded exactly like
+  `scripts/arena.py`, so `arena.py ppo:<ckpt> heuristic_v5` reproduces the
+  numbers.
+
+Output: console, `<run>/metrics.jsonl` (one row per iteration, plus a row
+per evaluation), `<run>/pool/itNNNNN.pt`, and `<run>/latest.pt` (weights,
+optimizer, pool and RNG state for `--resume`). `--help` lists every setting.
 
 ## Layout
 
@@ -102,6 +150,10 @@ src/hand_scope/
   baselines/  frozen heuristic snapshots + registry
   play.py     game runner
   decks.py    the Dragapult list and card IDs
-scripts/      arena, snapshot, engine build (+ engine_seed.cpp), benchmarks
-tests/        engine and agent tests; parity/ engine parity check
+  stats.py    Wilson intervals
+  competency.py  competency checks (deck-out losses)
+  rl/         PPO self-play: features, model, batched play, workers, ppo, train loop
+scripts/      arena, train, competency, snapshot, engine build (+ engine_seed.cpp), benchmarks
+tests/        engine, agent and RL tests; parity/ engine parity check
+results/      finished runs: config, metrics, final weights, 2000-game checks
 ```
