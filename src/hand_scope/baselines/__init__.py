@@ -41,3 +41,17 @@ def decks() -> dict[str, list[int]]:
 def _version(name: str) -> int:
     tail = name.removeprefix("heuristic_v")
     return int(tail) if tail.isdigit() else -1
+
+
+PPO_PREFIX = "ppo:"
+
+
+def resolve(name: str) -> tuple[AgentFactory, list[int]]:
+    """Factory and deck for a registered agent or a trained checkpoint,
+    `ppo:<path>` (greedy play)."""
+    if name.startswith(PPO_PREFIX):
+        from hand_scope.rl.agent import checkpoint_agent, checkpoint_deck
+
+        path = name.removeprefix(PPO_PREFIX)
+        return (lambda deck, seed=None: checkpoint_agent(path, deck, seed=seed)), checkpoint_deck(path)
+    return registry()[name], decks()[name]

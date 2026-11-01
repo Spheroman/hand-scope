@@ -1,0 +1,106 @@
+"""PPO: advantages and the clipped update."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+
+from hand_scope.rl.features import Flat
+from hand_scope.rl.model import PolicyNet, to_torch
+
+
+@dataclass
+class PPOConfig:
+    gamma: float = 0.995
+    lam: float = 0.95
+    lr: float = 3e-4
+    epochs: int = 2
+    minibatch: int = 4096
+    clip: float = 0.2
+    vf_coef: float = 0.5
+    ent_coef: float = 0.01
+    max_grad_norm: float = 0.5
+    target_kl: float = 0.03  # stop the epoch loop early past this
+    amp: bool = True  # bf16 autocast on MPS / CUDA
+
+
+def gae(rewards: np.ndarray, values: np.ndarray, dones: np.ndarray, gamma: float, lam: float) -> tuple[np.ndarray, np.ndarray]:
+    """GAE over concatenated complete episodes (`dones` marks each last step)."""
+    adv = np.zeros_like(values)
+    last = 0.0
+    for t in range(len(values) - 1, -1, -1):
+        if dones[t]:
+            next_value, last = 0.0, 0.0
+        else:
+            next_value = values[t + 1]
+        delta = rewards[t] + gamma * next_value - values[t]
+        last = delta + gamma * lam * last
+        adv[t] = last
+    return adv, adv + values
+
+
+def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.ndarray, old_logps: np.ndarray,
+           advantages: np.ndarray, returns: np.ndarray, cfg: PPOConfig, device: torch.device,
+           rng: np.random.Generator) -> dict[str, float]:
+    model.train()
+    n = len(actions)
+    stats: dict[str, list[float]] = {k: [] for k in ("policy_loss", "value_loss", "entropy", "approx_kl", "clip_frac")}
+    epochs_run = 0
+    amp = cfg.amp and device.type in ("mps", "cuda")
+    for _ in range(cfg.epochs):
+        epochs_run += 1
+        kls = []
+        perm = rng.permutation(n)
+        for start in range(0, n, cfg.minibatch):
+            idx = perm[start:start + cfg.minibatch]
+            b = to_torch(obs.padded(idx), device)
+            act = torch.from_numpy(actions[idx]).to(device)
+            old = torch.from_numpy(old_logps[idx]).to(device)
+            adv = torch.from_numpy(advantages[idx]).to(device)
+            ret = torch.from_numpy(returns[idx]).to(device)
+            adv = (adv - adv.mean()) / (adv.std() + 1e-8)
+
+            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
+                logits, value, _ = model(b)
+            logp_all = torch.log_softmax(logits, -1)
+            logp = logp_all.gather(1, act[:, None]).squeeze(-1)
+            p = logp_all.exp()
+            entropy = -(p * logp_all.masked_fill(~b["opt_mask"], 0.0)).sum(-1).mean()
+
+            ratio = (logp - old).exp()
+            pg = -torch.min(ratio * adv, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * adv).mean()
+            vf = 0.5 * (value - ret).pow(2).mean()
+            loss = pg + cfg.vf_coef * vf - cfg.ent_coef * entropy
+
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
+            opt.step()
+
+            with torch.no_grad():
+                kl = ((ratio - 1) - (logp - old)).mean().item()
+            kls.append(kl)
+            stats["policy_loss"].append(pg.item())
+            stats["value_loss"].append(vf.item())
+            stats["entropy"].append(entropy.item())
+            stats["approx_kl"].append(kl)
+            stats["clip_frac"].append(((ratio - 1).abs() > cfg.clip).float().mean().item())
+        if cfg.target_kl and np.mean(kls) > cfg.target_kl:
+            break
+    model.eval()
+    if device.type == "mps":
+        # Minibatch shapes vary, and the MPS allocator caches a buffer per size;
+        # without this the cache grows until the process runs out of memory.
+        out_mem = torch.mps.driver_allocated_memory() / 2**30
+        torch.mps.empty_cache()
+    else:
+        out_mem = None
+    out = {k: float(np.mean(v)) for k, v in stats.items()}
+    out["gpu_mem_gib"] = out_mem
+    out["epochs"] = epochs_run
+    # Value targets minus the rollout's value predictions are the advantages.
+    var = np.var(returns)
+    out["explained_var"] = float(1 - np.var(advantages) / var) if var > 0 else 0.0
+    return out

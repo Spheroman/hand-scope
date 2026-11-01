@@ -8,6 +8,8 @@ deal is played twice with the seats swapped, and any game can be replayed
 exactly with `--replay i`. On the shipped engine games are not reproducible and
 only the confidence interval means anything.
 
+Trained checkpoints play as `ppo:<path>` (greedy).
+
 Each agent plays its own deck (snapshots carry the deck they were built on);
 pairings whose decks differ are refused unless --allow-mixed-decks.
 """
@@ -16,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import itertools
-import math
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -28,14 +29,14 @@ def game_seed(base: int | None, i: int) -> int | None:
 
 def play_game(a: str, b: str, i: int, base_seed: int | None) -> tuple[float, int]:
     """Game i of the a-vs-b pairing. Returns (a's score, a's seat)."""
-    from hand_scope.baselines import decks, registry
+    from hand_scope.baselines import resolve
     from hand_scope.engine import Game
 
-    agents, dk = registry(), decks()
-    pa = agents[a](dk[a], seed=2 * i)
-    pb = agents[b](dk[b], seed=2 * i + 1)
+    (fa, da), (fb, db) = resolve(a), resolve(b)
+    pa = fa(da, seed=2 * i)
+    pb = fb(db, seed=2 * i + 1)
     a_seat = i % 2
-    seats, seat_decks = ((pa, pb), (dk[a], dk[b])) if a_seat == 0 else ((pb, pa), (dk[b], dk[a]))
+    seats, seat_decks = ((pa, pb), (da, db)) if a_seat == 0 else ((pb, pa), (db, da))
     with Game(*seat_decks, seed=game_seed(base_seed, i)) as g:
         while not g.done:
             g.select(seats[g.to_move](g.obs))
@@ -46,20 +47,15 @@ def _play_chunk(a: str, b: str, start: int, count: int, base_seed: int | None) -
     return sum(play_game(a, b, i, base_seed)[0] for i in range(start, start + count)), count
 
 
-def wilson(p: float, n: int, z: float = 1.96) -> tuple[float, float]:
-    denom = 1 + z * z / n
-    centre = (p + z * z / (2 * n)) / denom
-    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
-    return centre - half, centre + half
-
-
 def main() -> None:
-    from hand_scope.baselines import decks, registry
+    from hand_scope.baselines import PPO_PREFIX, registry, resolve
     from hand_scope.engine import supports_seed
+    from hand_scope.stats import wilson
 
     known = registry()
     p = argparse.ArgumentParser()
-    p.add_argument("agents", nargs="+", choices=list(known))
+    p.add_argument("agents", nargs="+", metavar="AGENT",
+                   help=f"one of {', '.join(known)}, or {PPO_PREFIX}<checkpoint path>")
     p.add_argument("--games", type=int, default=2000, help="games per pairing")
     p.add_argument("--workers", type=int, default=os.cpu_count())
     p.add_argument("--seed", type=int, default=0, help="base seed (source-built engine only)")
@@ -73,7 +69,10 @@ def main() -> None:
     if not args.unseeded and not seeded:
         print("note: shipped engine, games are unseeded (build the engine and set CABT_LIB to seed them)")
 
-    dk = decks()
+    for name in args.agents:
+        if name not in known and not (name.startswith(PPO_PREFIX) and os.path.exists(name.removeprefix(PPO_PREFIX))):
+            p.error(f"unknown agent {name!r}")
+    dk = {name: resolve(name)[1] for name in args.agents}
     pairs = list(itertools.combinations(args.agents, 2))
     for a, b in pairs:
         if dk[a] != dk[b] and not args.allow_mixed_decks:

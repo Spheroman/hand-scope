@@ -1,0 +1,124 @@
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from hand_scope.agents import random_agent
+from hand_scope.baselines import resolve
+from hand_scope.decks import DRAGAPULT_DECK
+from hand_scope.engine import Game
+from hand_scope.rl import features as F
+from hand_scope.rl import model as M
+from hand_scope.rl.play import GameSpec, Neural, Scripted, play_games, trajectories_to_arrays
+from hand_scope.rl.ppo import gae
+from hand_scope.rl.train import TrainConfig, Trainer
+
+SMALL = M.ModelConfig(d=32, layers=1, heads=2, ff=64)
+
+
+def random_observations(n_games: int = 3):
+    """Every observation from a few random games, with the picks a random agent made."""
+    agents = [random_agent(seed=0), random_agent(seed=1)]
+    for _ in range(n_games):
+        with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
+            while not g.done:
+                obs = g.obs
+                choice = agents[g.to_move](obs)
+                yield obs, choice
+                g.select(choice)
+
+
+def test_encode_options_match_choices():
+    for obs, choice in random_observations():
+        sel = obs["select"]
+        for k in range(len(choice) + 1):
+            picks = choice[:k]
+            if len(picks) >= sel["maxCount"]:
+                break
+            enc = F.encode(obs, picks)
+            assert len(enc.choices) == len(enc.opt_num) == len(enc.opt_cat)
+            assert set(enc.choices) - {-1} == set(range(len(sel["option"]))) - set(picks)
+            assert (-1 in enc.choices) == (len(picks) >= sel["minCount"])
+            assert enc.glob_num.shape == (F.GLOBAL_DIM,) and np.isfinite(enc.glob_num).all()
+            assert np.isfinite(enc.board_num).all() and np.isfinite(enc.opt_num).all()
+            assert (enc.opt_cat >= 0).all() and (enc.opt_cat[:, 1:3] < F.N_CARDS).all()
+
+
+def test_padding_and_board_compaction():
+    encs = [F.encode(obs) for obs, _ in random_observations(1)]
+    flat = F.Flat.stack(encs)
+    b = flat.padded()
+    width = b["opt_mask"].sum(1)
+    assert (width == [len(e.choices) for e in encs]).all()
+    # Occupied slots come first, with their original slot ids.
+    for i, e in enumerate(encs):
+        kept = b["board_slot"][i][b["board_mask"][i]]
+        assert list(kept) == list(np.flatnonzero(e.board_mask))
+    logits, value, h = M.PolicyNet(SMALL)(M.to_torch(b))
+    assert torch.isinf(logits[~torch.from_numpy(b["opt_mask"])]).all()
+    assert torch.isfinite(logits[torch.from_numpy(b["opt_mask"])]).all()
+    assert ((value > -1) & (value < 1)).all() and h.shape == (len(encs), SMALL.d)
+
+
+def test_selfplay_records_both_seats():
+    torch.manual_seed(0)
+    model = M.PolicyNet(SMALL).eval()
+    specs = [GameSpec((Neural("m", record=True), Neural("m", record=True))) for _ in range(4)]
+    for r in play_games(specs, {"m": model}, generator=torch.Generator().manual_seed(0)):
+        assert r.result in (0, 1, 2)
+        assert set(r.trajs) == {0, 1}
+        rewards = sorted(t.reward for t in r.trajs.values())
+        assert rewards == ([0.0, 0.0] if r.result == 2 else [-1.0, 1.0])
+        for t in r.trajs.values():
+            assert all(lp <= 1e-6 for lp in t.logps)
+            assert all(0 <= a < len(e.choices) for a, e in zip(t.actions, t.encs))
+    data = trajectories_to_arrays([t for r in play_games(specs[:1], {"m": model}) for t in r.trajs.values()])
+    assert data["dones"].sum() == 2 and len(data["actions"]) == len(data["obs"])
+
+
+def test_neural_vs_scripted():
+    model = M.PolicyNet(SMALL).eval()
+    specs = [GameSpec((Neural("m"), Scripted(random_agent(seed=i))) if i % 2 == 0
+                      else (Scripted(random_agent(seed=i)), Neural("m"))) for i in range(4)]
+    assert all(r.result in (0, 1, 2) and not r.trajs for r in play_games(specs, {"m": model}, greedy=True))
+
+
+def test_gae_terminal_only_reward():
+    rewards = np.array([0, 0, 1, 0, -1], np.float32)
+    values = np.zeros(5, np.float32)
+    dones = np.array([0, 0, 1, 0, 1], bool)
+    adv, ret = gae(rewards, values, dones, gamma=1.0, lam=1.0)
+    assert ret.tolist() == [1, 1, 1, -1, -1]
+    adv, _ = gae(rewards, values, dones, gamma=0.5, lam=1.0)
+    assert adv.tolist() == [0.25, 0.5, 1.0, -0.5, -1.0]
+
+
+def test_checkpoint_plays_in_arena(tmp_path):
+    path = tmp_path / "ckpt.pt"
+    M.save(path, M.PolicyNet(SMALL), deck=DRAGAPULT_DECK)
+    factory, deck = resolve(f"ppo:{path}")
+    assert deck == DRAGAPULT_DECK
+    agents = (factory(deck, seed=0), random_agent(seed=1))
+    with Game(deck, deck) as g:
+        while not g.done:
+            g.select(agents[g.to_move](g.obs))
+        assert g.result in (0, 1, 2)
+
+
+@pytest.mark.parametrize("overlap", [True, False])
+def test_trainer_iterations_and_resume(tmp_path, overlap):
+    cfg = TrainConfig(run=str(tmp_path / "run"), iterations=2, workers=2, games_per_worker=2,
+                      snapshot_every=1, eval_every=2, eval_games=4, eval_opponents=["random"],
+                      overlap=overlap, device="cpu", model=SMALL)
+    Trainer(cfg, log=lambda *_: None).run()
+    rows = [json.loads(line) for line in (tmp_path / "run" / "metrics.jsonl").read_text().splitlines()]
+    assert [r["iteration"] for r in rows] == [1, 2, 2]
+    assert "eval/random" in rows[-1] and rows[0]["iter_steps"] > 0
+    assert len(list((tmp_path / "run" / "pool").glob("*.pt"))) == 3
+
+    cfg.iterations = 3
+    t = Trainer(cfg, resume=True, log=lambda *_: None)
+    assert t.iteration == 2 and len(t.pool) == 3
+    t.run()
+    assert t.iteration == 3
