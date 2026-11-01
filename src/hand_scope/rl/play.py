@@ -112,6 +112,7 @@ class GameResult:
     result: int                     # winning seat, 2 = draw (also for the decision cap)
     trajs: dict[int, Trajectory]    # seat -> recorded trajectory
     decisions: int
+    deck_counts: tuple[int, int]    # cards left in each seat's deck at the end
 
 
 @torch.no_grad()
@@ -169,7 +170,8 @@ def play_games(
         result = lv.game.result if lv.game.done else 2
         for s, tr in lv.trajs.items():
             tr.reward = 0.0 if result == 2 else (1.0 if result == s else -1.0)
-        out.append(GameResult(result, lv.trajs, lv.decisions))
+        deck_counts = tuple(p["deckCount"] for p in lv.game.obs["current"]["players"])
+        out.append(GameResult(result, lv.trajs, lv.decisions, deck_counts))
         lv.game.close()
     return out
 

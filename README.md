@@ -83,6 +83,7 @@ works for local play and for submission.
 uv run python scripts/arena.py heuristic heuristic_v5 random --games 10000
 uv run python scripts/arena.py heuristic heuristic_v5 --replay 17   # rerun one game
 uv run python scripts/snapshot.py "what changed"                    # freeze agents.py as heuristic_vN
+uv run python scripts/competency.py ppo:runs/arm1-s0/latest.pt     # pass/fail competency checks
 ```
 
 - `heuristic` is the working copy in `agents.py`; `heuristic_vN` are frozen
@@ -92,6 +93,12 @@ uv run python scripts/snapshot.py "what changed"                    # freeze age
   played once from each seat, and reruns give identical results. On the shipped
   library games are unseeded; read the confidence interval, not single games.
 - Results are win rates with 95% Wilson intervals; seats alternate.
+- `competency.py` checks for obvious failures, so far one: losing with an
+  empty deck in more than 1% of games against random or the newest heuristic
+  (exit code 1 on failure). Self-play games rarely run long enough to deck
+  out, so learned policies can lose this way against random play while still
+  beating the heuristic. Training evals log the same rate as
+  `deckout/<opponent>` in `metrics.jsonl`.
 
 ## Training (PPO self-play)
 
@@ -144,7 +151,8 @@ src/hand_scope/
   play.py     game runner
   decks.py    the Dragapult list and card IDs
   stats.py    Wilson intervals
+  competency.py  competency checks (deck-out losses)
   rl/         PPO self-play: features, model, batched play, workers, ppo, train loop
-scripts/      arena, train, snapshot, engine build (+ engine_seed.cpp), benchmarks
+scripts/      arena, train, competency, snapshot, engine build (+ engine_seed.cpp), benchmarks
 tests/        engine, agent and RL tests; parity/ engine parity check
 ```

@@ -174,10 +174,11 @@ class Trainer:
         for opp in self.cfg.eval_opponents:
             games = [EvalGame(i // 2 if self.seeded else None, i % 2, 2 * i + 1) for i in range(self.cfg.eval_games)]
             chunks = _chunks(games, len(self.workers))
-            scores = [s for r in self.workers.map("evaluate", [(weights, opp, c) for c in chunks]) for s in r]
-            wr = float(np.mean(scores))
+            games = [g for r in self.workers.map("evaluate", [(weights, opp, c) for c in chunks]) for g in r]
+            wr = float(np.mean([s for s, _ in games]))
             out[f"eval/{opp}"] = wr
-            out[f"eval/{opp}_ci"] = list(wilson(wr, len(scores)))
+            out[f"eval/{opp}_ci"] = list(wilson(wr, len(games)))
+            out[f"deckout/{opp}"] = float(np.mean([d for _, d in games]))  # share of games lost to deck-out
         return out
 
     def _next_batch(self) -> tuple[dict, list[tuple[str, float, int]]]:
@@ -277,6 +278,12 @@ def format_step(m: dict) -> str:
 
 
 def format_eval(m: dict) -> str:
-    parts = [f"vs {k.removeprefix('eval/')} {v:.1%} [{m[k + '_ci'][0]:.1%}, {m[k + '_ci'][1]:.1%}]"
-             for k, v in m.items() if k.startswith("eval/") and not k.endswith("_ci")]
+    parts = []
+    for k, v in m.items():
+        if k.startswith("eval/") and not k.endswith("_ci"):
+            opp = k.removeprefix("eval/")
+            part = f"vs {opp} {v:.1%} [{m[k + '_ci'][0]:.1%}, {m[k + '_ci'][1]:.1%}]"
+            if m.get(f"deckout/{opp}"):
+                part += f" (deck-out losses {m[f'deckout/{opp}']:.1%})"
+            parts.append(part)
     return f"      eval @ it {m['iteration']}: " + "  ".join(parts) + f"  ({m['eval_s']:.1f}s)"

@@ -114,7 +114,7 @@ def test_trainer_iterations_and_resume(tmp_path, overlap):
     Trainer(cfg, log=lambda *_: None).run()
     rows = [json.loads(line) for line in (tmp_path / "run" / "metrics.jsonl").read_text().splitlines()]
     assert [r["iteration"] for r in rows] == [1, 2, 2]
-    assert "eval/random" in rows[-1] and rows[0]["iter_steps"] > 0
+    assert "eval/random" in rows[-1] and "deckout/random" in rows[-1] and rows[0]["iter_steps"] > 0
     assert len(list((tmp_path / "run" / "pool").glob("*.pt"))) == 3
 
     cfg.iterations = 3
@@ -122,3 +122,14 @@ def test_trainer_iterations_and_resume(tmp_path, overlap):
     assert t.iteration == 2 and len(t.pool) == 3
     t.run()
     assert t.iteration == 3
+
+
+def test_deck_out_detection():
+    from hand_scope.competency import lost_by_deck_out, play_range
+
+    assert lost_by_deck_out(result=1, seat=0, deck_left=0)
+    assert not lost_by_deck_out(result=0, seat=0, deck_left=0)   # won
+    assert not lost_by_deck_out(result=2, seat=0, deck_left=0)   # draw
+    assert not lost_by_deck_out(result=1, seat=0, deck_left=12)  # lost on prizes
+    games = play_range("random", "random", 0, 4, base_seed=None)
+    assert len(games) == 4 and all(g.score in (0.0, 0.5, 1.0) for g in games)

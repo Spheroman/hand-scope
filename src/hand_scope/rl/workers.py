@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 import torch
 
+from hand_scope.competency import lost_by_deck_out
 from hand_scope.rl import model as M
 from hand_scope.rl.play import GameSpec, Neural, Scripted, play_games, trajectories_to_arrays
 
@@ -81,7 +82,8 @@ class _Worker:
         data = trajectories_to_arrays([t for r in results for t in r.trajs.values()])
         return {"data": data, "outcomes": outcomes}
 
-    def evaluate(self, weights: bytes, opponent: str, games: list[EvalGame]) -> list[float]:
+    def evaluate(self, weights: bytes, opponent: str, games: list[EvalGame]) -> list[tuple[float, bool]]:
+        """(score, lost by deck-out) per game."""
         from hand_scope.baselines import decks, registry
 
         self._load_current(weights)
@@ -91,7 +93,9 @@ class _Worker:
             me, opp = Neural(CURRENT), Scripted(factory(deck, seed=gm.agent_seed))
             specs.append(GameSpec((me, opp) if gm.seat == 0 else (opp, me), seed=gm.seed))
         results = play_games(specs, {CURRENT: self.model}, greedy=True)
-        return [0.5 if r.result == 2 else float(r.result == gm.seat) for gm, r in zip(games, results)]
+        return [(0.5 if r.result == 2 else float(r.result == gm.seat),
+                 lost_by_deck_out(r.result, gm.seat, r.deck_counts[gm.seat]))
+                for gm, r in zip(games, results)]
 
 
 def _main(conn, cfg: dict) -> None:
