@@ -155,4 +155,5 @@ src/hand_scope/
   rl/         PPO self-play: features, model, batched play, workers, ppo, train loop
 scripts/      arena, train, competency, snapshot, engine build (+ engine_seed.cpp), benchmarks
 tests/        engine, agent and RL tests; parity/ engine parity check
+results/      finished runs: config, metrics, final weights, 2000-game checks
 ```
