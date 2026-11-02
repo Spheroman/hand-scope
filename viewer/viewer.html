@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hand-scope replays</title>
+<style>
+  :root {
+    --chrome: #e6ebee;
+    --chrome-line: #cfd7dc;
+    --ink: #1e2a33;
+    --ink-soft: #5a6a76;
+    --mat: #1d4744;
+    --mat-deep: #163a37;
+    --mat-line: #2c5c58;
+    --card: #f5f7f4;
+    --agent: #d08c1a;
+    --opp: #5b7c99;
+    --hp-ok: #3f9a5b;
+    --hp-mid: #d6a12a;
+    --hp-low: #c8452f;
+    --e-R: #d9533b;
+    --e-P: #7e57c9;
+    --e-D: #46424f;
+    --e-C: #9aa3a8;
+    --focus: #f2c14e;
+    font-family: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--chrome); }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .app {
+    display: grid; height: 100vh;
+    grid-template-columns: 250px minmax(0, 1fr) 330px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "list head step" "list mat step" "list strip strip";
+  }
+
+  /* game list */
+  .list { grid-area: list; border-right: 1px solid var(--chrome-line); overflow-y: auto; padding: 14px 0 14px; }
+  .list h1 { font-size: 15px; font-weight: 600; margin: 0 16px 2px; }
+  .list .hint { font-size: 12px; color: var(--ink-soft); margin: 0 16px 12px; line-height: 1.4; }
+  .game-item { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 3px solid transparent;
+    padding: 9px 13px 9px 13px; cursor: pointer; }
+  .game-item:hover { background: #dde4e8; }
+  .game-item[aria-current="true"] { background: #d5dde2; border-left-color: var(--agent); }
+  .game-item .t { font-size: 14px; font-weight: 600; display: block; }
+  .game-item .s { font-size: 12px; color: var(--ink-soft); display: block; margin-top: 2px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 3px; background: #d3dbe0; color: var(--ink); }
+  .tag.win { background: #f3dfb8; } .tag.loss { background: #d6e0ea; }
+  .open-files { margin: 14px 16px 0; font-size: 13px; color: var(--ink-soft); }
+  .open-files label { text-decoration: underline; cursor: pointer; }
+  .open-files input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+  /* header */
+  .head { grid-area: head; display: flex; align-items: baseline; gap: 14px; padding: 12px 18px 10px; flex-wrap: wrap; }
+  .head h2 { font-size: 18px; font-weight: 600; margin: 0; }
+  .head .matchup { font-size: 13px; color: var(--ink-soft); }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+
+  /* playmat */
+  .mat { grid-area: mat; margin: 0 14px; background: var(--mat); border-radius: 10px; color: #e8efed;
+    display: grid; grid-template-rows: 1fr auto 1fr; overflow: hidden; min-height: 0; }
+  .side { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 10px; padding: 12px 14px; min-height: 0; }
+  .side.top { align-content: end; } .side.bottom { align-content: start; }
+  .side-meta { font-size: 12px; line-height: 1.5; color: #b9cdc9; }
+  .side-meta .who { font-weight: 600; font-size: 13px; color: #fff; word-break: break-word; }
+  .side-meta .count { color: #fff; }
+  .prizes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; margin-top: 8px; }
+  .prize { height: 24px; border-radius: 3px; background: var(--mat-deep); border: 1px solid var(--mat-line);
+    font-size: 10px; line-height: 1.15; padding: 2px 4px; overflow: hidden; color: #cfe0dc;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .prize.gone { background: none; border-style: dashed; opacity: .45; }
+  .zones { display: grid; gap: 8px; min-width: 0; }
+  .side.top .zones { grid-template-areas: "hand" "bench" "active"; }
+  .side.bottom .zones { grid-template-areas: "active" "bench" "hand"; }
+  .row { display: flex; gap: 8px; align-items: flex-end; min-width: 0; }
+  .active-row { grid-area: active; justify-content: center; }
+  .bench-row { grid-area: bench; justify-content: center; flex-wrap: wrap; }
+  .hand-row { grid-area: hand; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  .handcard { font-size: 11px; background: var(--mat-deep); border: 1px solid var(--mat-line); border-radius: 3px; padding: 2px 6px; color: #d9e6e3; }
+  .handcard.hidden { color: transparent; width: 26px; background: repeating-linear-gradient(135deg, #24524e 0 4px, #1f4946 4px 8px); }
+
+  .mon { position: relative; background: var(--card); color: var(--ink); border-radius: 6px; padding: 6px 7px 7px; width: 118px;
+    box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+  .mon.active { width: 168px; padding: 8px 9px 9px; }
+  .mon .nm { font-size: 12px; font-weight: 600; line-height: 1.2; min-height: 15px; }
+  .mon.active .nm { font-size: 15px; }
+  .mon .stage { font-size: 10px; color: var(--ink-soft); font-weight: 500; }
+  .hpbar { height: 5px; background: #dde3e0; border-radius: 3px; margin: 5px 0 3px; overflow: hidden; }
+  .hpbar i { display: block; height: 100%; border-radius: 3px; }
+  .hp { font-size: 11px; color: var(--ink-soft); display: flex; justify-content: space-between; }
+  .mon.active .hp { font-size: 12px; }
+  .delta { color: var(--hp-low); font-weight: 600; }
+  .pips { display: flex; gap: 3px; margin-top: 4px; min-height: 14px; }
+  .pip { width: 14px; height: 14px; border-radius: 50%; font-size: 8px; font-weight: 700; color: #fff; display: grid; place-items: center; }
+  .tool { font-size: 10px; color: var(--ink-soft); margin-top: 3px; }
+  .mon.new::after { content: "new"; position: absolute; bottom: 5px; right: 7px; font-size: 9px; color: var(--ink-soft); }
+  .mon.ko { opacity: .5; }
+  .slot-empty { width: 168px; height: 74px; border: 1px dashed var(--mat-line); border-radius: 6px; }
+
+  .band { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 16px;
+    background: var(--mat-deep); font-size: 13px; color: #d6e4e1; }
+  .band .turn { font-weight: 600; color: #fff; }
+
+  /* step panel */
+  .step { grid-area: step; border-left: 1px solid var(--chrome-line); display: flex; flex-direction: column; min-height: 0; }
+  .now { padding: 14px 16px 12px; border-bottom: 1px solid var(--chrome-line); }
+  .now .actor { font-size: 13px; color: var(--ink-soft); }
+  .now .prompt { font-size: 15px; font-weight: 600; margin: 3px 0 8px; }
+  .now .choice { font-size: 15px; padding: 7px 10px; background: #fff; border-left: 3px solid var(--agent); border-radius: 2px; }
+  .now .choice.opp { border-left-color: var(--opp); }
+  .now .of { font-size: 12px; color: var(--ink-soft); margin-top: 5px; }
+  .events { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.45; max-height: 22vh; overflow-y: auto; }
+  .events li { padding: 1px 0; }
+  .events .ko { color: var(--hp-low); font-weight: 600; }
+  .events .prize-ev { font-weight: 600; }
+  .log-head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 16px 6px; font-size: 13px; }
+  .log-head strong { font-weight: 600; }
+  .log-head label { color: var(--ink-soft); font-size: 12px; }
+  .log { position: relative; overflow-y: auto; flex: 1; padding: 0 0 12px; font-size: 13px; }
+  .log .turnhead { padding: 8px 16px 3px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+  .log button { display: flex; gap: 8px; width: 100%; text-align: left; background: none; border: 0; padding: 3px 16px; cursor: pointer; line-height: 1.35; }
+  .log button:hover { background: #dde4e8; }
+  .log button[aria-current="true"] { background: #fff; }
+  .log .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; }
+  .log button.sub { padding-left: 32px; color: var(--ink-soft); font-size: 12px; }
+  .log button.sub .dot { width: 6px; height: 6px; margin-top: 5px; }
+  .log .times { color: var(--ink-soft); }
+
+  /* prize race + controls */
+  .strip { grid-area: strip; padding: 8px 14px 12px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center;
+    border-top: 1px solid var(--chrome-line); }
+  .controls { display: flex; gap: 4px; align-items: center; }
+  .controls button { background: #fff; border: 1px solid var(--chrome-line); border-radius: 4px; padding: 5px 9px; cursor: pointer; min-width: 34px; }
+  .controls button:hover { background: #f4f7f8; }
+  .controls .pos { font-size: 12px; color: var(--ink-soft); margin-left: 8px; min-width: 120px; }
+  .race { position: relative; height: 92px; cursor: pointer; user-select: none; }
+  .race svg { width: 100%; height: 100%; display: block; }
+  .race .legend { position: absolute; left: 6px; font-size: 11px; color: var(--ink-soft); pointer-events: none; }
+  .keys { font-size: 11px; color: var(--ink-soft); grid-column: 1 / -1; }
+  .empty { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; place-items: center; text-align: center; padding: 40px; }
+  .empty p { max-width: 460px; line-height: 1.5; color: var(--ink-soft); }
+  .drop-hint { position: fixed; inset: 0; background: rgba(29,71,68,.85); color: #fff; display: none; place-items: center; font-size: 22px; z-index: 5; }
+  body.dragging .drop-hint { display: grid; }
+
+  @media (max-width: 1150px) {
+    .app { grid-template-columns: 210px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
+      grid-template-areas: "list head" "list mat" "list strip" "step step"; height: auto; min-height: 100vh; }
+    .mat { min-height: 640px; }
+    .step { border-left: 0; border-top: 1px solid var(--chrome-line); max-height: 60vh; }
+  }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; grid-template-areas: "head" "list" "mat" "strip" "step"; }
+    .list { border-right: 0; max-height: 220px; }
+    .mon { width: 96px; } .mon.active { width: 140px; }
+    .side { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hpbar i { transition: width .25s ease; }
+  }
+</style>
+</head>
+<body>
+<div class="drop-hint">Drop game files to add them</div>
+<div class="app" id="app">
+  <nav class="list" aria-label="Games">
+    <h1>Replays</h1>
+    <p class="hint" id="list-hint"></p>
+    <div id="games"></div>
+    <div class="open-files"><label for="file">Open game files</label> or drop them anywhere.
+      <input id="file" type="file" accept=".json,application/json" multiple></div>
+  </nav>
+  <header class="head" id="head"></header>
+  <main class="mat" id="mat" aria-label="Board"></main>
+  <aside class="step" aria-label="This step">
+    <div class="now" id="now"></div>
+    <div class="log-head"><strong>Game log</strong>
+      <label><input type="checkbox" id="main-only"> Main-phase actions only</label></div>
+    <div class="log" id="log"></div>
+  </aside>
+  <section class="strip" aria-label="Timeline">
+    <div class="controls">
+      <button id="b-turn-prev" title="Previous turn (Shift+←)" aria-label="Previous turn">⏮</button>
+      <button id="b-prev" title="Previous step (←)" aria-label="Previous step">◀</button>
+      <button id="b-play" title="Play or pause (Space)" aria-label="Play">▶</button>
+      <button id="b-next" title="Next step (→)" aria-label="Next step">▶︎|</button>
+      <button id="b-turn-next" title="Next turn (Shift+→)" aria-label="Next turn">⏭</button>
+      <span class="pos" id="pos"></span>
+    </div>
+    <div class="race" id="race" role="slider" tabindex="0" aria-label="Game position"></div>
+    <div class="keys">← → step, Shift+← → turn, Space play, Home End, [ ] previous or next game, H hide or show hidden cards</div>
+  </section>
+</div>
+<script id="embedded-games" type="application/json">null</script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const state = { games: [], gi: 0, k: 0, playing: null, showHidden: true, mainOnly: false };
+
+// ---------- loading ----------
+function addGames(list, select = true) {
+  const before = state.games.length;
+  for (const g of [].concat(list)) {
+    if (!g || !Array.isArray(g.frames)) continue;
+    g.title = g.title || `Game ${g.game_index}`;
+    state.games.push(g);
+  }
+  if (select && state.games.length > before) { state.gi = before; state.k = firstMainFrame(state.games[before]); }
+  render();
+}
+function firstMainFrame(g) {
+  const i = g.frames.findIndex((f) => f.turn >= 1);
+  return i < 0 ? 0 : i;
+}
+async function readFiles(files) {
+  const out = [];
+  for (const f of files) {
+    try { out.push(JSON.parse(await f.text())); }
+    catch (e) { alert(`${f.name} is not a game file: ${e.message}`); }
+  }
+  addGames(out.flat());
+}
+$("file").addEventListener("change", (e) => readFiles([...e.target.files]));
+document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+document.addEventListener("dragleave", (e) => { if (e.target === document.documentElement || !e.relatedTarget) document.body.classList.remove("dragging"); });
+document.addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("dragging"); readFiles([...e.dataTransfer.files]); });
+
+// ---------- helpers ----------
+const game = () => state.games[state.gi];
+const sides = (g) => ({ bottom: g.seat_a, top: 1 - g.seat_a });
+const colorOf = (g, seat) => (seat === g.seat_a ? "var(--agent)" : "var(--opp)");
+function resultLine(g) {
+  const a = g.prizes_taken.a, b = g.prizes_taken.b;
+  const verb = g.winner === "a" ? "Won" : g.winner === "b" ? "Lost" : "Drew";
+  const how = g.reason === "took all prizes" || g.reason === "draw" ? "" : `, ${g.reason}`;
+  return `${verb} ${a}–${b} in ${g.turns} turns${how}`;
+}
+function hpColor(hp, max) {
+  const r = max ? hp / max : 0;
+  return r > 0.5 ? "var(--hp-ok)" : r > 0.25 ? "var(--hp-mid)" : "var(--hp-low)";
+}
+const STAGE = ["Basic", "Stage 1", "Stage 2"];
+
+// ---------- rendering ----------
+function render() {
+  const app = $("app");
+  if (!state.games.length) {
+    $("games").innerHTML = "";
+    $("list-hint").textContent = "";
+    $("head").innerHTML = "";
+    $("mat").innerHTML = `<div class="empty"><p>No games loaded. Drop game JSON files here, or record some with
+      <code>uv run python scripts/record_games.py ppo:results/arm1-s1/final.pt heuristic_v5 --variety 300</code>
+      and open the <code>index.html</code> it writes.</p></div>`;
+    $("now").innerHTML = ""; $("log").innerHTML = ""; $("race").innerHTML = ""; $("pos").textContent = "";
+    return;
+  }
+  renderList(); renderHead(); renderStep(); renderBoard(); renderLog(); renderRace();
+}
+
+function renderList() {
+  const g0 = state.games[0];
+  $("list-hint").textContent = `${g0.agents.a_label} against ${g0.agents.b_label}`;
+  $("games").innerHTML = state.games.map((g, i) => `
+    <button class="game-item" data-i="${i}" aria-current="${i === state.gi}">
+      <span class="t">${esc(g.title)}</span>
+      <span class="s">${esc(resultLine(g))}</span>
+      <span class="tags">${g.tags.map((t) => `<span class="tag ${t === "win" || t === "loss" ? t : ""}">${esc(t)}</span>`).join("")}</span>
+    </button>`).join("");
+  for (const b of $("games").querySelectorAll(".game-item"))
+    b.onclick = () => { stop(); state.gi = +b.dataset.i; state.k = firstMainFrame(game()); render(); saveHash(); };
+}
+
+function renderHead() {
+  const g = game();
+  const first = g.first_player === g.seat_a ? "went first" : "went second";
+  $("head").innerHTML = `<h2>${esc(g.title)}: ${esc(resultLine(g))}</h2>
+    <span class="matchup"><span class="swatch" style="background:var(--agent)"></span>${esc(g.agents.a_label)} (bottom, ${first})
+    against <span class="swatch" style="background:var(--opp)"></span>${esc(g.agents.b_label)}, game ${g.game_index}, seed ${g.seed ?? "none"}</span>`;
+}
+
+function monCard(m, prev, active) {
+  if (!m) return active ? `<div class="slot-empty" aria-label="Empty active spot"></div>` : "";
+  const pct = m.max ? Math.max(0, Math.min(100, (100 * m.hp) / m.max)) : 0;
+  const d = prev && prev.name === m.name && prev.hp !== m.hp ? m.hp - prev.hp : 0;
+  const pips = m.energy.map((e) => `<span class="pip" style="background:var(--e-${e})" title="{${e}} Energy">${e}</span>`).join("");
+  return `<div class="mon ${active ? "active" : ""} ${m.new ? "new" : ""} ${m.hp <= 0 ? "ko" : ""}">
+    <div class="nm">${esc(m.name)} <span class="stage">${STAGE[m.stage] || ""}</span></div>
+    <div class="hpbar"><i style="width:${pct}%;background:${hpColor(m.hp, m.max)}"></i></div>
+    <div class="hp"><span>${m.hp} / ${m.max} HP</span>${d ? `<span class="delta">${d > 0 ? "+" : "−"}${Math.abs(d)}</span>` : ""}</div>
+    <div class="pips">${pips}</div>
+    ${m.tools.length ? `<div class="tool">Tool: ${esc(m.tools.join(", "))}</div>` : ""}
+  </div>`;
+}
+
+function sideHtml(g, f, prevF, seat, pos) {
+  const p = f.board.players[seat], pp = prevF ? prevF.board.players[seat] : null;
+  const name = g.players[seat];
+  const prizes = Array.from({ length: 6 }, (_, i) => {
+    if (i >= p.prizes.length) return `<div class="prize gone" title="Taken"></div>`;
+    const c = p.prizes[i];
+    return `<div class="prize" title="${esc(c ?? "Prize card")}">${state.showHidden && c ? esc(c) : ""}</div>`;
+  }).join("");
+  const showHand = state.showHidden || seat === g.seat_a;
+  const hand = p.hand.length ? p.hand.map((c) => showHand && c
+      ? `<span class="handcard">${esc(c)}</span>` : `<span class="handcard hidden" aria-label="Hidden card">.</span>`).join("")
+    : `<span class="handcard" style="opacity:.6">Empty hand</span>`;
+  const status = p.status.length ? `<div>Active is ${esc(p.status.join(", "))}</div>` : "";
+  return `<section class="side ${pos}" aria-label="${esc(name)}">
+    <div class="side-meta">
+      <div class="who"><span class="swatch" style="background:${colorOf(g, seat)}"></span>${esc(name)}</div>
+      <div><span class="count">${6 - p.prizes.length}</span> of 6 prizes taken</div>
+      <div>Deck <span class="count">${p.deck}</span>, discard <span class="count">${p.discard.length}</span></div>
+      <div>Hand <span class="count">${p.hand.length}</span></div>
+      ${status}
+      <div class="prizes" aria-label="Prize cards">${prizes}</div>
+    </div>
+    <div class="zones">
+      <div class="row active-row">${monCard(p.active[0], pp && pp.active[0], true)}</div>
+      <div class="row bench-row">${p.bench.map((m, i) => monCard(m, pp && pp.bench[i], false)).join("")}</div>
+      <div class="row hand-row" aria-label="Hand">${hand}</div>
+    </div>
+  </section>`;
+}
+
+function renderBoard() {
+  const g = game(), f = g.frames[state.k], prev = g.frames[state.k - 1];
+  const s = sides(g);
+  const st = f.board.stadium;
+  const actor = f.actor == null ? "Game over" : `${g.players[f.actor]} to act`;
+  $("mat").innerHTML = sideHtml(g, f, prev, s.top, "top") +
+    `<div class="band"><span><span class="turn">${f.turn ? `Turn ${f.turn}` : "Setup"}</span>, ${esc(actor)}</span>
+      <span>${st ? `Stadium: ${esc(st.name)} (${esc(g.players[st.owner] ?? "")})` : "No stadium in play"}</span></div>` +
+    sideHtml(g, f, prev, s.bottom, "bottom");
+}
+
+function eventClass(e) {
+  if (/goes to the discard pile/.test(e)) return "ko";
+  if (/takes a prize/.test(e)) return "prize-ev";
+  return "";
+}
+
+function renderStep() {
+  const g = game(), f = g.frames[state.k], next = g.frames[state.k + 1];
+  let html;
+  if (f.actor == null) {
+    const w = g.winner === "a" ? g.agents.a_label : g.winner === "b" ? g.agents.b_label : null;
+    html = `<div class="prompt">${w ? `${esc(w)} wins` : "Draw"}</div><div class="of">${esc(g.reason)}</div>`;
+  } else {
+    const opp = f.actor !== g.seat_a ? "opp" : "";
+    html = `<div class="actor">${esc(g.players[f.actor])}</div>
+      <div class="prompt">${esc(f.prompt)}</div>
+      <div class="choice ${opp}">${esc(f.action ?? "(no choice)")}</div>
+      <div class="of">${f.options === 1 ? "The only option" : `Chosen from ${f.options} options`}</div>`;
+  }
+  const ev = next ? next.events : [];
+  html += ev.length ? `<ul class="events" aria-label="What happened">${ev.map((e) => `<li class="${eventClass(e)}">${esc(e)}</li>`).join("")}</ul>` : "";
+  $("now").innerHTML = html;
+  $("pos").textContent = `Step ${state.k + 1} of ${g.frames.length}`;
+  $("b-play").textContent = state.playing ? "⏸" : "▶";
+  $("b-play").setAttribute("aria-label", state.playing ? "Pause" : "Play");
+}
+
+function renderLog() {
+  const g = game();
+  let html = "", lastTurn = -1;
+  const entries = [];
+  g.frames.forEach((f, k) => {
+    if (f.actor == null) return;
+    if (state.mainOnly && f.prompt !== "Main phase") return;
+    const label = f.action ?? f.prompt;
+    const last = entries[entries.length - 1];
+    // Repeated identical picks (e.g. one damage counter at a time) become one entry.
+    if (last && last.f.turn === f.turn && last.f.actor === f.actor && last.f.prompt === f.prompt && last.label === label) {
+      last.ks.push(k); return;
+    }
+    entries.push({ f, label, ks: [k] });
+  });
+  for (const e of entries) {
+    const f = e.f;
+    if (f.turn !== lastTurn) {
+      lastTurn = f.turn;
+      html += `<div class="turnhead">${f.turn ? `Turn ${f.turn}, ${esc(g.players[f.actor])}` : "Setup"}</div>`;
+    }
+    const sub = f.prompt !== "Main phase" ? "sub" : "";
+    const cur = e.ks.includes(state.k);
+    html += `<button class="${sub}" data-k="${e.ks[0]}" aria-current="${cur}" title="${esc(f.prompt)}">
+      <span class="dot" style="background:${colorOf(g, f.actor)}"></span>
+      <span>${esc(e.label)}${e.ks.length > 1 ? ` <span class="times">×${e.ks.length}</span>` : ""}</span></button>`;
+  }
+  $("log").innerHTML = html;
+  for (const b of $("log").querySelectorAll("button")) b.onclick = () => go(+b.dataset.k);
+  // Scroll only the log box (scrollIntoView would also scroll the page in the narrow layout).
+  const box = $("log"), cur = box.querySelector('[aria-current="true"]');
+  if (cur && (cur.offsetTop < box.scrollTop || cur.offsetTop + cur.offsetHeight > box.scrollTop + box.clientHeight))
+    box.scrollTop = cur.offsetTop - box.clientHeight / 3;
+}
+
+function renderRace() {
+  const g = game(), el = $("race"), W = el.clientWidth || 800, H = el.clientHeight || 92, mid = H / 2, unit = (H / 2 - 6) / 6;
+  const n = g.frames.length, x = (k) => (n > 1 ? (k / (n - 1)) * (W - 2) + 1 : 1);
+  const taken = (f, seat) => (f.turn >= 1 ? 6 - f.prizes_left[seat] : 0);
+  const path = (seat, dir) => {
+    let d = `M${x(0)},${mid}`;
+    g.frames.forEach((f, k) => { d += ` H${x(k)} V${mid - dir * taken(f, seat) * unit}`; });
+    return d + ` H${x(n - 1)} V${mid} Z`;
+  };
+  let ticks = "", lastTurn = -1;
+  g.frames.forEach((f, k) => {
+    if (f.turn !== lastTurn && f.turn >= 1) {
+      lastTurn = f.turn;
+      ticks += `<line x1="${x(k)}" x2="${x(k)}" y1="0" y2="${H}" stroke="#cfd7dc" stroke-width="1"/>`;
+      if (f.turn % 2 === 1 || n < 120) ticks += `<text x="${x(k) + 2}" y="${H - 2}" font-size="9" fill="#7b8a95">${f.turn}</text>`;
+    }
+  });
+  let kos = "";
+  for (let k = 1; k < n; k++) for (const seat of [0, 1]) {
+    const d = taken(g.frames[k], seat) - taken(g.frames[k - 1], seat);
+    if (d > 0) kos += `<circle cx="${x(k)}" cy="${mid - (seat === g.seat_a ? 1 : -1) * taken(g.frames[k], seat) * unit}" r="3" fill="${colorOf(g, seat)}"><title>${esc(g.players[seat])} takes ${d}</title></circle>`;
+  }
+  const px = x(state.k);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    ${ticks}
+    <path d="${path(g.seat_a, 1)}" fill="var(--agent)" fill-opacity=".28" stroke="var(--agent)" stroke-width="1.5"/>
+    <path d="${path(1 - g.seat_a, -1)}" fill="var(--opp)" fill-opacity=".28" stroke="var(--opp)" stroke-width="1.5"/>
+    <line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="#9aa8b1" stroke-width="1"/>
+    ${kos}
+    <line x1="${px}" x2="${px}" y1="0" y2="${H}" stroke="var(--ink)" stroke-width="2"/>
+  </svg>
+  <span class="legend" style="top:2px">${esc(g.agents.a_label)} prizes taken</span>
+  <span class="legend" style="bottom:12px">${esc(g.agents.b_label)} prizes taken</span>`;
+  el.setAttribute("aria-valuemin", 1); el.setAttribute("aria-valuemax", n); el.setAttribute("aria-valuenow", state.k + 1);
+  el.setAttribute("aria-valuetext", `Step ${state.k + 1}, turn ${g.frames[state.k].turn}`);
+}
+
+// ---------- navigation ----------
+function go(k) {
+  const g = game(); if (!g) return;
+  state.k = Math.max(0, Math.min(g.frames.length - 1, k));
+  renderStep(); renderBoard(); renderLog(); renderRace(); saveHash();
+}
+// #game=<game number>&step=<step>: links to a moment in a game.
+function saveHash() {
+  const g = game(); if (!g) return;
+  history.replaceState(null, "", `#game=${g.game_index}&step=${state.k + 1}`);
+}
+function loadHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const gi = state.games.findIndex((g) => String(g.game_index) === h.get("game"));
+  if (gi < 0) return false;
+  state.gi = gi;
+  state.k = h.has("step") ? Math.max(0, Math.min(state.games[gi].frames.length - 1, +h.get("step") - 1)) : firstMainFrame(state.games[gi]);
+  return true;
+}
+function stepBy(d) {
+  const g = game(); if (!g) return;
+  let k = state.k + d;
+  if (state.mainOnly) while (k > 0 && k < g.frames.length - 1 && g.frames[k].prompt !== "Main phase") k += d;
+  go(k);
+}
+function turnBy(d) {
+  const g = game(); if (!g) return;
+  const t = g.frames[state.k].turn;
+  if (d > 0) { const i = g.frames.findIndex((f, k) => k > state.k && f.turn > t); go(i < 0 ? g.frames.length - 1 : i); }
+  else {
+    const start = g.frames.findIndex((f) => f.turn === t);
+    const target = state.k > start ? t : t - 1;
+    const i = g.frames.findIndex((f) => f.turn === target);
+    go(i < 0 ? 0 : i);
+  }
+}
+function stop() { if (state.playing) { clearInterval(state.playing); state.playing = null; } }
+function togglePlay() {
+  if (state.playing) { stop(); renderStep(); return; }
+  state.playing = setInterval(() => {
+    if (state.k >= game().frames.length - 1) { stop(); renderStep(); return; }
+    stepBy(1);
+  }, 450);
+  renderStep();
+}
+function gameBy(d) {
+  if (!state.games.length) return;
+  stop();
+  state.gi = (state.gi + d + state.games.length) % state.games.length;
+  state.k = firstMainFrame(game());
+  render(); saveHash();
+}
+$("b-prev").onclick = () => { stop(); stepBy(-1); };
+$("b-next").onclick = () => { stop(); stepBy(1); };
+$("b-turn-prev").onclick = () => { stop(); turnBy(-1); };
+$("b-turn-next").onclick = () => { stop(); turnBy(1); };
+$("b-play").onclick = togglePlay;
+$("main-only").onchange = (e) => { state.mainOnly = e.target.checked; renderLog(); };
+
+const race = $("race");
+function seek(ev) {
+  const g = game(); if (!g) return;
+  const r = race.getBoundingClientRect();
+  go(Math.round(((ev.clientX - r.left) / r.width) * (g.frames.length - 1)));
+}
+race.addEventListener("pointerdown", (ev) => { stop(); race.setPointerCapture(ev.pointerId); seek(ev); race.onpointermove = seek; });
+race.addEventListener("pointerup", () => { race.onpointermove = null; });
+window.addEventListener("resize", () => { if (game()) renderRace(); });
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea")) return;
+  const k = e.key;
+  if (k === "ArrowRight") { stop(); e.shiftKey ? turnBy(1) : stepBy(1); }
+  else if (k === "ArrowLeft") { stop(); e.shiftKey ? turnBy(-1) : stepBy(-1); }
+  else if (k === " ") togglePlay();
+  else if (k === "Home") { stop(); go(0); }
+  else if (k === "End") { stop(); go(game() ? game().frames.length - 1 : 0); }
+  else if (k === "]") gameBy(1);
+  else if (k === "[") gameBy(-1);
+  else if (k === "h" || k === "H") { state.showHidden = !state.showHidden; renderBoard(); }
+  else return;
+  e.preventDefault();
+});
+
+// ---------- start ----------
+const embedded = JSON.parse($("embedded-games").textContent);
+if (embedded) addGames(embedded, false);
+if (state.games.length && !loadHash()) state.k = firstMainFrame(state.games[0]);
+render();
+</script>
+</body>
+</html>

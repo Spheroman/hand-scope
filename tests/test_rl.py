@@ -7,7 +7,7 @@ import torch
 from hand_scope.agents import random_agent
 from hand_scope.baselines import resolve
 from hand_scope.decks import DRAGAPULT_DECK
-from hand_scope.engine import Game
+from hand_scope.engine import Game, supports_seed
 from hand_scope.rl import features as F
 from hand_scope.rl import model as M
 from hand_scope.rl.play import GameSpec, Neural, Scripted, play_games, trajectories_to_arrays
@@ -151,3 +151,27 @@ def test_update_survives_single_sample_remainder():
                    torch.device("cpu"), rng)
     assert all(torch.isfinite(p).all() for p in model.parameters())
     assert np.isfinite(stats["policy_loss"]) and stats["skipped_minibatches"] == 0
+
+
+def test_recorded_game_for_viewer():
+    import json
+    from pathlib import Path
+
+    from hand_scope.replay import pick_variety, play
+
+    if not supports_seed():
+        pytest.skip("recording needs the source-built engine")
+    g = play("heuristic_v5", "random", 3)
+    json.dumps(g)  # plain JSON for the viewer
+    assert g["winner"] in ("a", "b", "draw") and g["tags"]
+    assert g["frames"][-1]["actor"] is None and g["decisions"] == len(g["frames"]) - 1
+    decisions = [f for f in g["frames"] if f["actor"] is not None]
+    assert all(f["action"] and f["prompt"] for f in decisions)
+    assert any(f["action"].startswith("Attack") for f in decisions)
+    assert any(e for f in g["frames"] for e in f["events"])
+    assert g["prizes_taken"]["a"] == 6 - g["frames"][-1]["prizes_left"][g["seat_a"]]
+    # Same game number, same game.
+    assert play("heuristic_v5", "random", 3)["frames"][-1] == g["frames"][-1]
+    assert pick_variety([g])
+    template = (Path(__file__).resolve().parents[1] / "viewer" / "viewer.html").read_text()
+    assert '<script id="embedded-games" type="application/json">null</script>' in template

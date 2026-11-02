@@ -21,3 +21,6 @@ engine-src/
 
 # committed run results: metrics, config and final weights only (results/<run>/)
 !results/**/*.pt
+
+# recorded games for the viewer (scripts/record_games.py)
+replays/
