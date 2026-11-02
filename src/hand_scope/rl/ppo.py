@@ -47,7 +47,7 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
     model.train()
     n = len(actions)
     stats: dict[str, list[float]] = {k: [] for k in ("policy_loss", "value_loss", "entropy", "approx_kl", "clip_frac")}
-    epochs_run = 0
+    epochs_run = skipped = 0
     amp = cfg.amp and device.type in ("mps", "cuda")
     for _ in range(cfg.epochs):
         epochs_run += 1
@@ -55,6 +55,10 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
         perm = rng.permutation(n)
         for start in range(0, n, cfg.minibatch):
             idx = perm[start:start + cfg.minibatch]
+            if len(idx) < 2:
+                # A lone leftover sample (n % minibatch == 1): its advantage std is
+                # NaN, which once turned every weight into NaN. Skip it.
+                continue
             b = to_torch(obs.padded(idx), device)
             act = torch.from_numpy(actions[idx]).to(device)
             old = torch.from_numpy(old_logps[idx]).to(device)
@@ -73,6 +77,10 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
             pg = -torch.min(ratio * adv, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * adv).mean()
             vf = 0.5 * (value - ret).pow(2).mean()
             loss = pg + cfg.vf_coef * vf - cfg.ent_coef * entropy
+            if not torch.isfinite(loss):
+                # Never let one bad minibatch poison the weights; count it instead.
+                skipped += 1
+                continue
 
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -87,7 +95,7 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
             stats["entropy"].append(entropy.item())
             stats["approx_kl"].append(kl)
             stats["clip_frac"].append(((ratio - 1).abs() > cfg.clip).float().mean().item())
-        if cfg.target_kl and np.mean(kls) > cfg.target_kl:
+        if cfg.target_kl and kls and np.mean(kls) > cfg.target_kl:
             break
     model.eval()
     if device.type == "mps":
@@ -100,6 +108,7 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
     out = {k: float(np.mean(v)) for k, v in stats.items()}
     out["gpu_mem_gib"] = out_mem
     out["epochs"] = epochs_run
+    out["skipped_minibatches"] = skipped  # non-finite loss; should stay 0
     # Value targets minus the rollout's value predictions are the advantages.
     var = np.var(returns)
     out["explained_var"] = float(1 - np.var(advantages) / var) if var > 0 else 0.0

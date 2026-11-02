@@ -133,3 +133,21 @@ def test_deck_out_detection():
     assert not lost_by_deck_out(result=1, seat=0, deck_left=12)  # lost on prizes
     games = play_range("random", "random", 0, 4, base_seed=None)
     assert len(games) == 4 and all(g.score in (0.0, 0.5, 1.0) for g in games)
+
+
+def test_update_survives_single_sample_remainder():
+    # n % minibatch == 1 left a one-sample minibatch whose advantage std is NaN,
+    # which turned every weight into NaN at arm1-s1 iteration 1359.
+    from hand_scope.rl.ppo import PPOConfig, update
+
+    encs = [F.encode(obs) for obs, _ in random_observations(1)][:17]
+    flat = F.Flat.stack(encs)
+    rng = np.random.default_rng(0)
+    model = M.PolicyNet(SMALL)
+    opt = torch.optim.Adam(model.parameters(), lr=1e-3)
+    actions = np.array([rng.integers(len(e.choices)) for e in encs])
+    stats = update(model, opt, flat, actions, np.full(17, -1.0, np.float32), rng.normal(size=17).astype(np.float32),
+                   rng.normal(size=17).astype(np.float32), PPOConfig(minibatch=16, epochs=2, target_kl=0),
+                   torch.device("cpu"), rng)
+    assert all(torch.isfinite(p).all() for p in model.parameters())
+    assert np.isfinite(stats["policy_loss"]) and stats["skipped_minibatches"] == 0
