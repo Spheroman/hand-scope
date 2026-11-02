@@ -4,8 +4,9 @@ PPO self-play, no belief module (`scripts/train.py --run runs/arm1-s0 --seed 0 -
 default settings; `config.json` is the exact configuration).
 
 - 2000 iterations, 74,954,189 recorded decisions, 768,000 training games.
-- Oct 31 22:26 to Nov 1 02:40 (4 h 14 min) on one M5 Pro MacBook (16 rollout workers, learner on MPS),
-  with the source-built engine, so all games are seeded.
+- Oct 31 22:26 PDT to Nov 1 02:40 PST: 5 h 14 min (clocks went back an hour that night), about 5.1 h of
+  it training, on one M5 Pro MacBook (16 rollout workers, learner on MPS), with the source-built engine,
+  so all games are seeded.
 - The run crashed at iteration 141 (MPS out of memory from the allocator cache; fixed in 406caef) and
   was resumed from `latest.pt`. Training evals have no `deckout/*` fields; those were added in 483f39f.
 
