@@ -24,10 +24,10 @@ TEMPLATE = ROOT / "viewer" / "viewer.html"
 PLACEHOLDER = '<script id="embedded-games" type="application/json">null</script>'
 
 
-def _record(a: str, b: str, indices: list[int], base_seed: int | None) -> list[dict]:
+def _record(a: str, b: str, indices: list[int], base_seed: int | None, value_model: str | None) -> list[dict]:
     from hand_scope.replay import play
 
-    return [play(a, b, i, base_seed) for i in indices]
+    return [play(a, b, i, base_seed, value_model) for i in indices]
 
 
 def _slug(s: str) -> str:
@@ -50,17 +50,23 @@ def main() -> None:
     p.add_argument("--out", type=Path, help="output directory (default: replays/<a>-vs-<b>)")
     p.add_argument("--seed", type=int, default=0, help="base seed, as in scripts/arena.py")
     p.add_argument("--workers", type=int, default=os.cpu_count())
+    p.add_argument("--value-model", default="auto", metavar="PPO_AGENT",
+                   help="trained model whose value and policy heads judge each step: 'auto' (the first ppo: agent), "
+                        "'none', or any ppo:<checkpoint>")
     args = p.parse_args()
     for name in (args.a, args.b):
         if name not in known and not (name.startswith(PPO_PREFIX) and os.path.exists(name.removeprefix(PPO_PREFIX))):
             p.error(f"unknown agent {name!r}")
+    value_model = None if args.value_model == "none" else args.value_model
+    if value_model not in (None, "auto") and not (value_model.startswith(PPO_PREFIX) and os.path.exists(value_model.removeprefix(PPO_PREFIX))):
+        p.error(f"--value-model must be auto, none or ppo:<checkpoint>, not {args.value_model!r}")
     if not supports_seed():
         p.error("recording needs the source-built engine so games are reproducible: set CABT_LIB")
 
     indices = args.games if args.games else list(range(args.variety))
     chunks = [indices[k::args.workers] for k in range(args.workers)]
     with ProcessPoolExecutor(args.workers) as pool:
-        games = [g for f in [pool.submit(_record, args.a, args.b, c, args.seed) for c in chunks if c] for g in f.result()]
+        games = [g for f in [pool.submit(_record, args.a, args.b, c, args.seed, value_model) for c in chunks if c] for g in f.result()]
     games.sort(key=lambda g: g["game_index"])
 
     if args.variety:

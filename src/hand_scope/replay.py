@@ -243,8 +243,41 @@ def _prizes_left(cur: dict) -> list[int]:
     return [len(p.get("prize") or []) for p in cur["players"]]
 
 
-def play(a: str, b: str, i: int, base_seed: int | None = 0) -> dict:
-    """Play game i of `a` vs `b` and return it in viewer format."""
+def _evaluate(model_name: str, observations: list[dict], decks: tuple[list[int], list[int]]) -> list[tuple]:
+    """Run a trained model over each decision: (actor's value in [-1, 1], option probabilities, choices)."""
+    import torch
+
+    from hand_scope.rl.agent import _model
+    from hand_scope.rl.features import Flat, encode
+    from hand_scope.rl.model import to_torch
+
+    model = _model(model_name.removeprefix("ppo:"))
+    encs = [encode(o, (), decks[o["current"]["yourIndex"]]) for o in observations]
+    out = []
+    with torch.no_grad():
+        for start in range(0, len(encs), 256):
+            chunk = encs[start:start + 256]
+            logits, value, _ = model(to_torch(Flat.stack(chunk).padded()))
+            probs = torch.softmax(logits, -1)
+            out += [(float(v), p[:len(e.choices)].tolist(), e.choices) for e, v, p in zip(chunk, value, probs)]
+    return out
+
+
+def value_model_for(a: str, b: str, value_model: str | None = "auto") -> str | None:
+    """Which model judges the game: by default the first trained agent of the two, if any."""
+    if value_model == "auto":
+        return next((x for x in (a, b) if x.startswith("ppo:")), None)
+    return value_model or None
+
+
+def play(a: str, b: str, i: int, base_seed: int | None = 0, value_model: str | None = "auto") -> dict:
+    """Play game i of `a` vs `b` and return it in viewer format.
+
+    With a value model (`ppo:<checkpoint>`; by default the first trained agent of the two),
+    each decision also gets that model's estimate of a's chance to win, the probability its
+    policy gave the move that was played, and its own preferred move. Positions where b is to
+    act are judged from b's side and flipped, so the estimate covers the whole game.
+    """
     from hand_scope.baselines import resolve
     from hand_scope.engine import Game
 
@@ -253,11 +286,15 @@ def play(a: str, b: str, i: int, base_seed: int | None = 0) -> dict:
     seat_a = i % 2
     seats, decks = ((pa, pb), (da, db)) if seat_a == 0 else ((pb, pa), (db, da))
     seed = None if base_seed is None else base_seed + i // 2
+    observations = []  # the acting player's view at each decision; frame k is decision k
     with Game(*decks, seed=seed) as g:
         while not g.done:
+            observations.append(g.obs)
             g.select(seats[g.to_move](g.obs))
         raw = g.replay()
         result = g.result
+    judge = value_model_for(a, b, value_model)
+    judged = _evaluate(judge, observations, decks) if judge else None
 
     who = [agent_label(a), agent_label(b)] if seat_a == 0 else [agent_label(b), agent_label(a)]
     name = _Names(raw)
@@ -270,7 +307,7 @@ def play(a: str, b: str, i: int, base_seed: int | None = 0) -> dict:
             chosen = nxt.get("selected") or []
             labels = [describe_option(f, sel["option"][c], name) for c in chosen if c < len(sel["option"])]
             action = "; ".join(labels) if labels else "Choose nothing"
-        frames.append({
+        frame = {
             "turn": cur["turn"],
             "actor": cur["yourIndex"] if nxt is not None else None,
             "prompt": _prompt(sel["context"]) if sel and nxt is not None else None,
@@ -279,7 +316,20 @@ def play(a: str, b: str, i: int, base_seed: int | None = 0) -> dict:
             "events": _events(f.get("logs"), name, who),
             "prizes_left": _prizes_left(cur),
             "board": _board(cur),
-        })
+        }
+        if judged and nxt is not None:
+            v, probs, choices = judged[k]
+            win_actor = (v + 1) / 2  # value head: expected result in [-1, 1] for the player to act
+            frame["value"] = round(win_actor if cur["yourIndex"] == seat_a else 1 - win_actor, 4)
+            chosen = (nxt.get("selected") or [-1])[0]  # first pick of a multi-pick; -1 = chose nothing
+            top = max(range(len(probs)), key=probs.__getitem__)
+            label = lambda c: describe_option(f, sel["option"][c], name) if c >= 0 else "Choose nothing"
+            frame["policy"] = {
+                "p_chosen": round(probs[choices.index(chosen)], 4) if chosen in choices else None,
+                "top": label(choices[top]),
+                "p_top": round(probs[top], 4),
+            }
+        frames.append(frame)
 
     final = raw[-1]["current"]
     left = _prizes_left(final)
@@ -300,8 +350,11 @@ def play(a: str, b: str, i: int, base_seed: int | None = 0) -> dict:
     # Prize race from a's side (positive = a ahead), from turn 1 on: during setup the prize cards
     # aren't all set out yet.
     race = [(6 - fr["prizes_left"][seat_a]) - (6 - fr["prizes_left"][1 - seat_a]) for fr in frames if fr["turn"] >= 1]
+    if judged:
+        frames[-1]["value"] = 1.0 if result == seat_a else 0.0 if result in (0, 1) else 0.5
     game = {
         "version": 1,
+        "value_model": agent_label(judge) if judge else None,
         "agents": {"a": a, "b": b, "a_label": agent_label(a), "b_label": agent_label(b)},
         "seat_a": seat_a,
         "players": who,

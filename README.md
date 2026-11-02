@@ -119,7 +119,11 @@ The viewer (`viewer/viewer.html`) shows the full board at every decision: both h
 the prize cards (H hides the opponent's), HP and energy, each choice with the number of
 options it had, and the engine's events. The strip along the bottom is the prize race:
 the agent's prizes above the line, the opponent's below. Click or drag it to move through
-the game. The address keeps the game and step (`#game=17&step=88`) for linking to a
+the game. When a trained model is in the game (or `--value-model ppo:<checkpoint>` names
+one), each step also shows its value head's estimate of the agent's chance to win, drawn as
+a line over the prize race, and how its policy rated the move that was played, with its own
+pick when that differs. On the opponent's turns the estimate is judged from the opponent's
+side (with its hand) and flipped. The address keeps the game and step (`#game=17&step=88`) for linking to a
 moment. Opened on its own, the viewer takes game files dropped onto it. Recorded games
 go to `replays/`, which is gitignored.
 

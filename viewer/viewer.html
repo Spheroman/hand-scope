@@ -115,6 +115,12 @@
   .now .choice { font-size: 15px; padding: 7px 10px; background: #fff; border-left: 3px solid var(--agent); border-radius: 2px; }
   .now .choice.opp { border-left-color: var(--opp); }
   .now .of { font-size: 12px; color: var(--ink-soft); margin-top: 5px; }
+  .judge { margin-top: 10px; font-size: 13px; line-height: 1.45; }
+  .judge .est { font-size: 22px; font-weight: 600; margin-right: 6px; }
+  .judge .chg { font-weight: 600; }
+  .judge .chg.up { color: var(--hp-ok); } .judge .chg.down { color: var(--hp-low); }
+  .judge .src { color: var(--ink-soft); font-size: 12px; }
+  .judge .alt { margin-top: 3px; }
   .events { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.45; max-height: 22vh; overflow-y: auto; }
   .events li { padding: 1px 0; }
   .events .ko { color: var(--hp-low); font-weight: 600; }
@@ -193,7 +199,7 @@
       <span class="pos" id="pos"></span>
     </div>
     <div class="race" id="race" role="slider" tabindex="0" aria-label="Game position"></div>
-    <div class="keys">← → step, Shift+← → turn, Space play, Home End, [ ] previous or next game, H hide or show hidden cards</div>
+    <div class="keys" id="keys">← → step, Shift+← → turn, Space play, Home End, [ ] previous or next game, H hide or show hidden cards</div>
   </section>
 </div>
 <script id="embedded-games" type="application/json">null</script>
@@ -359,12 +365,36 @@ function renderStep() {
       <div class="choice ${opp}">${esc(f.action ?? "(no choice)")}</div>
       <div class="of">${f.options === 1 ? "The only option" : `Chosen from ${f.options} options`}</div>`;
   }
+  html += judgeHtml(g, state.k);
   const ev = next ? next.events : [];
   html += ev.length ? `<ul class="events" aria-label="What happened">${ev.map((e) => `<li class="${eventClass(e)}">${esc(e)}</li>`).join("")}</ul>` : "";
   $("now").innerHTML = html;
   $("pos").textContent = `Step ${state.k + 1} of ${g.frames.length}`;
   $("b-play").textContent = state.playing ? "⏸" : "▶";
   $("b-play").setAttribute("aria-label", state.playing ? "Pause" : "Play");
+}
+
+// The value model's view of this step: a's win chance, and how its policy rated the move.
+function judgeHtml(g, k) {
+  const f = g.frames[k];
+  if (!g.value_model || f.value == null) return "";
+  let prev = null;
+  for (let j = k - 1; j >= 0; j--) if (g.frames[j].value != null) { prev = g.frames[j].value; break; }
+  const pct = Math.round(100 * f.value);
+  const d = prev == null ? 0 : Math.round(100 * (f.value - prev));
+  const chg = d ? `<div><span class="chg ${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)}</span> since the last step</div>` : "";
+  let html = `<div class="judge"><div><span class="est">${pct}%</span>chance ${esc(g.agents.a_label)} wins</div>${chg}`;
+  const pol = f.policy;
+  if (pol && f.options > 1) {
+    const pc = pol.p_chosen == null ? "?" : `${Math.round(100 * pol.p_chosen)}%`;
+    html += `<div>Policy weight on this move: ${pc}</div>`;
+    if (pol.p_chosen == null || pol.p_top - pol.p_chosen > 0.005)
+      html += `<div class="alt">Policy's pick: ${esc(pol.top)} (${Math.round(100 * pol.p_top)}%)</div>`;
+  }
+  const side = f.actor != null && f.actor !== g.seat_a
+    ? `, judged from ${esc(g.players[f.actor])}'s side (with its hand) and flipped` : "";
+  html += `<div class="src">Estimates from ${esc(g.value_model)}'s value and policy heads${side}</div></div>`;
+  return html;
 }
 
 function renderLog() {
@@ -424,6 +454,16 @@ function renderRace() {
     const d = taken(g.frames[k], seat) - taken(g.frames[k - 1], seat);
     if (d > 0) kos += `<circle cx="${x(k)}" cy="${mid - (seat === g.seat_a ? 1 : -1) * taken(g.frames[k], seat) * unit}" r="3" fill="${colorOf(g, seat)}"><title>${esc(g.players[seat])} takes ${d}</title></circle>`;
   }
+  // Win estimate: solid through the agent's own decisions, faint through every step (on the
+  // opponent's turns the value head judges from the opponent's side, with its hand).
+  let est = "";
+  if (g.value_model) {
+    const pt = (f, k) => `${x(k).toFixed(1)},${(H * (1 - f.value)).toFixed(1)}`;
+    const all = g.frames.map((f, k) => (f.value == null ? null : pt(f, k))).filter(Boolean);
+    const own = g.frames.map((f, k) => (f.value == null || (f.actor != null && f.actor !== g.seat_a) ? null : pt(f, k))).filter(Boolean);
+    if (all.length) est = `<polyline points="${all.join(" ")}" fill="none" stroke="var(--ink)" stroke-opacity=".22" stroke-width="1"/>
+      <polyline points="${own.join(" ")}" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round"><title>${esc(g.agents.a_label)}'s win estimate</title></polyline>`;
+  }
   const px = x(state.k);
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
     ${ticks}
@@ -431,10 +471,14 @@ function renderRace() {
     <path d="${path(1 - g.seat_a, -1)}" fill="var(--opp)" fill-opacity=".28" stroke="var(--opp)" stroke-width="1.5"/>
     <line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="#9aa8b1" stroke-width="1"/>
     ${kos}
+    ${est}
     <line x1="${px}" x2="${px}" y1="0" y2="${H}" stroke="var(--ink)" stroke-width="2"/>
   </svg>
   <span class="legend" style="top:2px">${esc(g.agents.a_label)} prizes taken</span>
-  <span class="legend" style="bottom:12px">${esc(g.agents.b_label)} prizes taken</span>`;
+  <span class="legend" style="bottom:12px">${esc(g.agents.b_label)} prizes taken</span>
+`;
+  $("keys").textContent = (est ? `Line: ${g.agents.a_label}'s win estimate from ${g.value_model} (top 100%, middle 50%; faint on the opponent's turns). ` : "") +
+    "← → step, Shift+← → turn, Space play, Home End, [ ] previous or next game, H hide or show hidden cards";
   el.setAttribute("aria-valuemin", 1); el.setAttribute("aria-valuemax", n); el.setAttribute("aria-valuenow", state.k + 1);
   el.setAttribute("aria-valuetext", `Step ${state.k + 1}, turn ${g.frames[state.k].turn}`);
 }
