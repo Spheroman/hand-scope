@@ -3,6 +3,17 @@
 The global token's output is the hidden vector `h` (value head, and later the
 belief head). Each option token's output is scored to a logit, so the policy is
 a softmax over exactly the legal options the engine offered.
+
+With `pointer` (the default for new runs), positions carry no meaning, as at a
+real table: board tokens know only whose Pokémon it is and whether it is active,
+option features that are only indices (hand, deck or bench position, place in
+the engine's option list) are dropped, and an option that refers to a Pokémon in
+play (attach to it, evolve it, use its ability, gust it, place damage on it)
+gets that Pokémon's token added in. The model is then indifferent to bench
+order, and "attach to this Munkidori" carries what that Munkidori already has.
+
+Without it (`pointer=False`, every checkpoint from before the switch), each of
+the 18 board slots has its own embedding and options name their target by slot.
 """
 
 from __future__ import annotations
@@ -22,6 +33,12 @@ class ModelConfig:
     layers: int = 3
     heads: int = 4
     ff: int = 256
+    pointer: bool = True
+
+    @staticmethod
+    def from_dict(d: dict) -> ModelConfig:
+        """Configs saved before `pointer` existed describe the slot-embedding model."""
+        return ModelConfig(**{"pointer": False, **d})
 
 
 class PolicyNet(nn.Module):
@@ -41,12 +58,19 @@ class PolicyNet(nn.Module):
         self.stadium_owner = nn.Embedding(3, d)
 
         self.board_in = nn.Linear(F.BOARD_DIM, d)
-        self.slot = nn.Embedding(F.N_SLOTS, d)
-
         self.opt_in = nn.Linear(F.OPTION_DIM, d)
         self.opt_type = nn.Embedding(F.N_OPTION_TYPES, d)
-        self.src_slot = nn.Embedding(F.N_SLOTS + 1, d, padding_idx=0)
-        self.tgt_slot = nn.Embedding(F.N_SLOTS + 1, d, padding_idx=0)
+        if cfg.pointer:
+            self.role = nn.Embedding(4, d)  # mine / opponent's x active / bench
+            self.src_ptr = nn.Linear(d, d, bias=False)  # the Pokemon an option acts on or with
+            self.tgt_ptr = nn.Linear(d, d, bias=False)  # the Pokemon an attach / evolve lands on
+            keep = torch.ones(F.OPTION_DIM)
+            keep[list(F.OPTION_POSITION_COLS)] = 0
+            self.register_buffer("opt_keep", keep, persistent=False)
+        else:
+            self.slot = nn.Embedding(F.N_SLOTS, d)
+            self.src_slot = nn.Embedding(F.N_SLOTS + 1, d, padding_idx=0)
+            self.tgt_slot = nn.Embedding(F.N_SLOTS + 1, d, padding_idx=0)
         self.area = nn.Embedding(F.N_AREAS, d)
         self.attack = nn.Embedding(F.N_ATTACK_BUCKETS, d, padding_idx=0)
 
@@ -67,13 +91,18 @@ class PolicyNet(nn.Module):
                 + self.effect(gc[:, 2]) + self.ctx_card(gc[:, 3]) + self.stadium(gc[:, 4])
                 + self.stadium_owner(gc[:, 5]) + self.kind[0])
 
-        bc = b["board_cat"]
-        board = self.board_in(b["board_num"]) + self.card(bc[..., 0]) + self.card2(bc[..., 1]) + self.slot(b["board_slot"]) + self.kind[1]
-
-        oc = b["opt_cat"]
-        opts = (self.opt_in(b["opt_num"]) + self.opt_type(oc[..., 0]) + self.card(oc[..., 1]) + self.card2(oc[..., 2])
-                + self.src_slot(oc[..., 3]) + self.tgt_slot(oc[..., 4]) + self.area(oc[..., 5])
-                + self.attack(oc[..., 6]) + self.kind[2])
+        bc, oc = b["board_cat"], b["opt_cat"]
+        board = self.board_in(b["board_num"]) + self.card(bc[..., 0]) + self.card2(bc[..., 1]) + self.kind[1]
+        opt_num = b["opt_num"] * self.opt_keep if self.cfg.pointer else b["opt_num"]
+        opts = (self.opt_in(opt_num) + self.opt_type(oc[..., 0]) + self.card(oc[..., 1]) + self.card2(oc[..., 2])
+                + self.area(oc[..., 5]) + self.attack(oc[..., 6]) + self.kind[2])
+        if self.cfg.pointer:
+            slot = b["board_slot"]
+            board = board + self.role(2 * (slot // F.SIDE_SLOTS) + (slot % F.SIDE_SLOTS != 0).long())
+            opts = opts + self.src_ptr(_gather(board, b["opt_src_pos"])) + self.tgt_ptr(_gather(board, b["opt_tgt_pos"]))
+        else:
+            board = board + self.slot(b["board_slot"])
+            opts = opts + self.src_slot(oc[..., 3]) + self.tgt_slot(oc[..., 4])
 
         x = torch.cat([glob[:, None], board, opts], dim=1)
         valid = torch.cat([torch.ones_like(b["board_mask"][:, :1]), b["board_mask"], b["opt_mask"]], dim=1)
@@ -87,6 +116,12 @@ class PolicyNet(nn.Module):
         return logits, value, h
 
 
+def _gather(board: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
+    """board [B, nb, d], pos [B, n] (-1 = none) -> [B, n, d], zeros where pos is -1."""
+    picked = torch.gather(board, 1, pos.clamp(min=0)[..., None].expand(-1, -1, board.shape[-1]))
+    return picked * (pos >= 0)[..., None].to(picked.dtype)
+
+
 def to_torch(batch: dict[str, np.ndarray], device: torch.device | str = "cpu") -> dict[str, torch.Tensor]:
     return {k: torch.from_numpy(v).to(device, non_blocking=True) for k, v in batch.items()}
 
@@ -98,7 +133,7 @@ def save(path, model: PolicyNet, **extra) -> None:
 
 def load(path, device: str = "cpu") -> PolicyNet:
     ckpt = torch.load(path, map_location=device, weights_only=False)
-    model = PolicyNet(ModelConfig(**ckpt["config"])).to(device)
+    model = PolicyNet(ModelConfig.from_dict(ckpt["config"])).to(device)
     model.load_state_dict(ckpt["model"])
     model.eval()
     return model
