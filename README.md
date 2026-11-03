@@ -100,6 +100,33 @@ uv run python scripts/competency.py ppo:runs/arm1-s0/latest.pt     # pass/fail c
   beating the heuristic. Training evals log the same rate as
   `deckout/<opponent>` in `metrics.jsonl`.
 
+## Watching games
+
+```sh
+uv run python scripts/record_games.py ppo:results/arm1-s1/final.pt heuristic_v5 --variety 400 --per-category 2
+uv run python scripts/record_games.py ppo:results/arm1-s1/final.pt random --games 12 71
+open replays/arm1-s1-final-vs-heuristic-v5/index.html
+```
+
+`record_games.py` plays seeded games between any two arena agents (game `i` is the same
+game as in `arena.py --replay i` and `competency.py`). It saves each game as JSON, and
+writes an `index.html` that has the games built in, so it opens straight from disk. With
+`--variety N` it scans N games and keeps a mix: blowouts and close games either way,
+comebacks, deck-outs, bench-outs, the longest and the shortest. Needs the source-built
+engine.
+
+The viewer (`viewer/viewer.html`) shows the full board at every decision: both hands and
+the prize cards (H hides the opponent's), HP and energy, each choice with the number of
+options it had, and the engine's events. The strip along the bottom is the prize race:
+the agent's prizes above the line, the opponent's below. Click or drag it to move through
+the game. When a trained model is in the game (or `--value-model ppo:<checkpoint>` names
+one), each step also shows its value head's estimate of the agent's chance to win, drawn as
+a line over the prize race, and how its policy rated the move that was played, with its own
+pick when that differs. On the opponent's turns the estimate is judged from the opponent's
+side (with its hand) and flipped. The address keeps the game and step (`#game=17&step=88`) for linking to a
+moment. Opened on its own, the viewer takes game files dropped onto it. Recorded games
+go to `replays/`, which is gitignored.
+
 ## Training (PPO self-play)
 
 ```sh
@@ -152,8 +179,10 @@ src/hand_scope/
   decks.py    the Dragapult list and card IDs
   stats.py    Wilson intervals
   competency.py  competency checks (deck-out losses)
+  replay.py   recording games for the viewer
   rl/         PPO self-play: features, model, batched play, workers, ppo, train loop
-scripts/      arena, train, competency, snapshot, engine build (+ engine_seed.cpp), benchmarks
+scripts/      arena, train, competency, record_games, snapshot, engine build (+ engine_seed.cpp), benchmarks
 tests/        engine, agent and RL tests; parity/ engine parity check
 results/      finished runs: config, metrics, final weights, 2000-game checks
+viewer/       replay viewer (single HTML file)
 ```
