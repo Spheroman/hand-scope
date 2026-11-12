@@ -55,6 +55,10 @@ GLOBAL_CAT = 6
 BOARD_DIM = 5 + N_ENERGY_TYPES + 3
 BOARD_CAT = 2  # card, first tool
 OPTION_DIM = 8
+# Option features that are only positions: the card's index in its zone (hand, deck, bench),
+# the energy's index on its Pokémon, and the option's index in the engine's list. Cards in a
+# zone have no meaningful order, so the pointer model ignores these.
+OPTION_POSITION_COLS = (0, 1, 6)
 # opt_cat: type, source card, target card, source slot, target slot, area, attack bucket
 OPTION_CAT = 7
 
@@ -319,7 +323,8 @@ class Flat:
 
     def padded(self, idx: np.ndarray | None = None) -> dict[str, np.ndarray]:
         """Select decisions `idx` as padded arrays: options padded to the most
-        among them, board slots to the fullest board (with `board_slot` ids)."""
+        among them, board slots to the fullest board (with `board_slot` ids), and
+        for each option the board position of its source / target Pokemon."""
         if idx is None:
             idx = np.arange(len(self))
         lens, starts = self.opt_len[idx], self.opt_off[idx]
@@ -333,14 +338,24 @@ class Flat:
         # Occupied board slots first, trimmed to the fullest board in the batch.
         board_mask = self.board_mask[idx]
         slots = np.argsort(~board_mask, axis=1, kind="stable")[:, : max(int(board_mask.sum(1).max()), 1)]
+        kept_mask = np.take_along_axis(board_mask, slots, 1)
+        # Where each option's source / target Pokemon sits among the trimmed board tokens
+        # (-1: the option doesn't refer to a Pokemon in play).
+        pos_of = np.full((len(idx), N_SLOTS + 1), -1, np.int64)  # column 0: "no slot"
+        rows_b, cols_b = np.nonzero(kept_mask)
+        pos_of[rows_b, slots[rows_b, cols_b] + 1] = cols_b
+        opt_src_pos = np.take_along_axis(pos_of, opt_cat[..., 3], 1)
+        opt_tgt_pos = np.take_along_axis(pos_of, opt_cat[..., 4], 1)
         return {
             "glob_num": self.glob_num[idx],
             "glob_cat": self.glob_cat[idx],
             "board_num": np.take_along_axis(self.board_num[idx], slots[..., None], 1),
             "board_cat": np.take_along_axis(self.board_cat[idx], slots[..., None], 1),
             "board_slot": slots,
-            "board_mask": np.take_along_axis(board_mask, slots, 1),
+            "board_mask": kept_mask,
             "opt_num": opt_num,
             "opt_cat": opt_cat,
             "opt_mask": mask,
+            "opt_src_pos": opt_src_pos,
+            "opt_tgt_pos": opt_tgt_pos,
         }

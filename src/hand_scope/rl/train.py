@@ -68,7 +68,7 @@ class TrainConfig:
     @staticmethod
     def from_dict(d: dict) -> TrainConfig:
         d = dict(d)
-        d["model"] = M.ModelConfig(**d["model"])
+        d["model"] = M.ModelConfig.from_dict(d["model"])
         d["ppo"] = PPOConfig(**d["ppo"])
         return TrainConfig(**d)
 

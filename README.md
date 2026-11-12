@@ -149,6 +149,14 @@ This is arm 1 of the plan (no belief module):
   logit; the global token's output `h` feeds the value head (tanh, predicts
   the final result) and is where the belief head will attach. Public
   information only.
+- **Positions don't matter** (`--pointer`, the default for new runs). Board
+  tokens know only whose Pokémon it is and whether it is active, and options
+  ignore positions (hand, deck or bench index, place in the option list). An
+  option that acts on a Pokémon in play gets that Pokémon's token added in, so
+  "attach to this Munkidori" carries what the Munkidori already has. The model
+  gives the same output whatever the bench order. Arm 1 seeds 0 and 1 were
+  trained before this (`--no-pointer`, slot embeddings), and their checkpoints
+  still load that way.
 - **Self-play.** Opponents are frozen snapshots from `<run>/pool/` (one every
   `--snapshot-every` iterations), sampled with PFSP weights `(1 - win rate)^2`
   so pool members that still beat us are played more. `--self-play F` mixes
