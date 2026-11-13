@@ -149,14 +149,18 @@ This is arm 1 of the plan (no belief module):
   logit; the global token's output `h` feeds the value head (tanh, predicts
   the final result) and is where the belief head will attach. Public
   information only.
-- **Event history** (`--events 32`, the default for new runs). The last 32
-  public events, as the seat received them in its observations' `logs`, join
-  the sequence as tokens. Each token gives the event type, whose it is, the
-  card(s), the from- and to-zone, the attack, and its age. The engine already
-  strips card ids from what the seat may not see, such as the opponent's draws
-  and face-down moves. What it does reveal (searches, discard retrievals,
-  plays) is the history that a card counter or a belief head can use.
-  Checkpoints from before this load with `events=0`.
+- **Event history** (`--events N`, off by default). Each observation's `logs`
+  carry the public events since the seat's previous observation. The engine
+  already strips card ids from what the seat may not see, such as the
+  opponent's draws and face-down moves. What it does reveal (searches, discard
+  retrievals, plays) is the history that a card counter or a belief module can
+  use. `features.History` keeps a seat's last N events. With `--events 32`
+  they join the policy's sequence as tokens: event type, whose it is, the
+  card(s), the from- and to-zone, the attack, and age. That made the policy
+  weaker (`arm1-ev-s0` lost 43–57 to arm 1 without history, final vs final),
+  and blanking the history moved it by only a few points. So new runs keep the
+  policy state-only and give the history to the belief net (arm 3) or the
+  card counter (arm 4) instead.
 - **Positions don't matter** (`--pointer`, the default for new runs). Board
   tokens know only whose Pokémon it is and whether it is active, and options
   ignore positions (hand, deck or bench index, place in the option list). An
@@ -187,11 +191,12 @@ Output: console, `<run>/metrics.jsonl` (one row per iteration, plus a row
 per evaluation), `<run>/pool/itNNNNN.pt`, and `<run>/latest.pt` (weights,
 optimizer, pool and RNG state for `--resume`). `--help` lists every setting.
 
-### Belief head (arms 2 and 3)
+### Belief module (arms 2–4)
 
 ```sh
-uv run python scripts/train.py --run runs/arm2-s0 --seed 0 --iterations 2000 --belief aux --belief-coef 0.3
-uv run python scripts/train.py --run runs/arm3-s0 --seed 0 --iterations 2000 --belief input
+uv run python scripts/train.py --run runs/arm2-s0 --seed 0 --iterations 2000 --belief aux --belief-coef 1.0
+uv run python scripts/train.py --run runs/arm3-s0 --seed 0 --iterations 2000 --belief net --belief-coef 1.0
+uv run python scripts/train.py --run runs/arm4-s0 --seed 0 --iterations 2000 --belief counter
 ```
 
 - **Targets** (`rl/belief.py`). For each of the deck's 25 card types: is at
@@ -200,19 +205,61 @@ uv run python scripts/train.py --run runs/arm3-s0 --seed 0 --iterations 2000 --b
   are read from the engine's full-information replay when a game ends: frame k
   is the state of the k-th decision. They are training targets only, and the
   observation stays public.
-- **Head.** A 2-layer MLP on `h`, trained with binary cross-entropy. Total loss
-  = PPO loss + `belief_coef` × BCE.
-  - `--belief aux` (arm 2): the prediction is discarded, so the loss can only
-    act through what it teaches the encoder.
-  - `--belief input` (arm 3): the probabilities, detached, are also appended to
-    every option token before the policy head scores it.
+- **Modes.** Training uses binary cross-entropy. Total loss = PPO loss +
+  `belief_coef` × BCE.
   - `--belief none` (arm 1) is the default, and older checkpoints load that way.
-- **Logged per iteration.** `belief_loss`: the head's BCE, averaged over the
-  first PPO epoch, so each minibatch is scored before it is trained on.
-  `belief_prior_loss`: the BCE of the card counter on the same labels. The
-  counter takes the deck list minus the opponent's public cards and spreads
-  the unseen copies uniformly over hand, prizes and deck (arm 4's estimate).
-  The head is useful once it gets below the counter.
+  - `--belief aux` (arm 2): a 2-layer MLP head on the shared `h`. Its
+    prediction is discarded, so the loss can only act through what it teaches
+    the shared encoder.
+  - `--belief net` (arm 3): a separate, smaller belief net (`belief_d` 64,
+    `belief_layers` 2) reads the state and the last `belief_events` (32) public
+    events, trained only on the BCE. Its probabilities, detached, are projected
+    into the policy net's global token, so the policy and value heads both read
+    them. The policy loss never reaches the belief net.
+  - `--belief counter` (arm 4): the same input slot gets the card counter with
+    memory instead. No labels, no learning.
+  - `--belief input`: an earlier take on arm 3 (the shared head's
+    probabilities appended to the option tokens). Kept for its checkpoints.
+- **Card counter** (`belief.counter_prior`). Deck list minus the opponent's
+  public cards, with the unseen copies spread uniformly over hand, prizes and
+  deck. `belief.HandTracker` adds memory from the event log: a card that goes
+  face up into the opponent's hand stays known until it is seen leaving, and a
+  face-down move out of the hand clears the set. Checked against the replays,
+  it never claims a card the hand lacks. `SeatView` (`rl/play.py`) keeps a
+  network seat's history, tracker and counter for self-play, the arena and the
+  viewer.
+- **Logged per iteration** (learned modes). `belief_loss`: the BCE, averaged
+  over the first PPO epoch, so each minibatch is scored before it is trained
+  on. `belief_prior_loss` and `belief_prior_hist_loss`: the counter's BCE on
+  the same labels, without and with memory. The learned belief is useful once
+  it gets below the counter with memory.
+
+### Training on Explorer (Northeastern HPC)
+
+The `courses-gpu` partition (course account `cs5180.202710`, 24 h jobs, 2 at
+once) has idle P100 nodes with 28 cores. Seeded games there are bit-identical
+to the Mac build (hashes of every observation over 20 games match).
+
+- **Engine.** The system g++ is GCC 11, which lacks
+  `-ftrivial-auto-var-init`, so build with the clang inside the `ziglang`
+  package. Turn off its default UB-sanitizer traps (otherwise loading the
+  library dies with "Illegal instruction") and use a portable CPU target:
+  ```sh
+  printf '#!/bin/sh\nexec uvx --from ziglang python -m ziglang c++ -fno-sanitize=undefined -march=x86_64_v3 "$@"\n' > ~/.local/bin/zigcxx
+  chmod +x ~/.local/bin/zigcxx
+  CXX=~/.local/bin/zigcxx CABT_SRC=... scripts/build_engine.sh
+  ```
+  The engine source is competition-use only: keep it in a private directory
+  (`chmod 700`), never in a shared one.
+- **PyTorch.** The P100 driver supports CUDA 12.3, and the locked torch build
+  dropped Pascal GPUs. After `uv sync`, install a CUDA 12.1 build into the
+  cluster venv only:
+  `uv pip install --python .venv/bin/python torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121`.
+- **Jobs.** `scripts/explorer/train.sh` runs one training run (fp32: the P100
+  has no bf16) and resumes from `latest.pt` if the run exists:
+  `sbatch -J arm3-s0 scripts/explorer/train.sh --belief net --belief-coef 1.0`.
+  Keep `--workers 16` (the script's default): the worker count sets the games
+  per iteration, so changing it changes the experiment.
 
 ## Layout
 
@@ -227,7 +274,7 @@ src/hand_scope/
   competency.py  competency checks (deck-out losses)
   replay.py   recording games for the viewer
   rl/         PPO self-play: features, model, belief targets, batched play, workers, ppo, train loop
-scripts/      arena, train, competency, record_games, snapshot, engine build (+ engine_seed.cpp), benchmarks
+scripts/      arena, train, competency, record_games, snapshot, engine build (+ engine_seed.cpp), benchmarks; explorer/ Slurm job
 tests/        engine, agent and RL tests; parity/ engine parity check
 results/      finished runs: config, metrics, final weights, 2000-game checks
 viewer/       replay viewer (single HTML file)
