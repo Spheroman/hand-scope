@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from hand_scope.rl.features import Flat
+from hand_scope.rl import model as M
 from hand_scope.rl.model import PolicyNet, to_torch
 
 
@@ -49,7 +50,7 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
     the loss adds `belief_coef` times the head's binary cross-entropy. `belief_loss` is
     averaged over the first epoch only, where each minibatch is scored before the model
     has trained on it."""
-    train_belief = belief is not None and model.cfg.belief != "none"
+    train_belief = belief is not None and model.cfg.belief in M.BELIEF_LEARNED
     model.train()
     n = len(actions)
     stats: dict[str, list[float]] = {k: [] for k in ("policy_loss", "value_loss", "entropy", "approx_kl", "clip_frac")}
@@ -75,7 +76,7 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
 
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
                 logits, value, h = model(b)
-                belief_logits = model.belief_head(h) if train_belief else None
+                belief_logits = model.belief_logits(h) if train_belief else None
             logp_all = torch.log_softmax(logits, -1)
             logp = logp_all.gather(1, act[:, None]).squeeze(-1)
             p = logp_all.exp()

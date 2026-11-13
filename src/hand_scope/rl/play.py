@@ -8,9 +8,14 @@ network and are not recorded.
 With `labels`, each recorded decision also gets belief targets for the belief
 head (`rl/belief.py`): after the game, the engine's full-information replay is
 read, and the frame of each recorded decision gives the opponent's hidden hand
-and prizes at that moment, along with the card counter's estimates of them:
-without memory, and with the cards the seat's public log shows going into the
-opponent's hand (`belief.HandTracker`, kept per seat during play).
+and prizes at that moment. Each recorded decision also gets the card counter's
+estimates of them, from the live observation: without memory, and with the
+cards the seat's public log shows going into the opponent's hand
+(`belief.HandTracker`).
+
+`SeatView` is everything a network seat remembers between observations: its
+event history (when the model reads events) and its hand tracker (for the
+counter-input model, arm 4, and for the logged counter estimates).
 """
 
 from __future__ import annotations
@@ -45,6 +50,35 @@ def _pending(obs: dict, picks: list[int], deck: list[int], history: History | No
     return "choose", encode(obs, picks, deck, history)
 
 
+class SeatView:
+    """Per-seat memory for a network seat: fed once per observation, then used to encode
+    each pick of that observation."""
+
+    def __init__(self, model: PolicyNet, tracker: bool = False):
+        n = model.history_len
+        self.history = History(n) if n else None
+        self.counter = model.cfg.belief == "counter"
+        self.tracker = B.HandTracker() if (tracker or self.counter) else None
+
+    def observe(self, obs: dict) -> None:
+        if self.history is not None:
+            self.history.observe(obs)
+        if self.tracker is not None:
+            self.tracker.observe(obs)
+
+    def pending(self, obs: dict, picks: list[int], deck: list[int], opp_deck: list[int]) -> tuple[str, object]:
+        kind, what = _pending(obs, picks, deck, self.history)
+        if kind == "choose" and self.counter:
+            what.counter = B.counter_prior(obs, obs["current"]["yourIndex"], opp_deck, known=self.tracker.vector())
+        return kind, what
+
+    def priors(self, obs: dict, opp_deck: list[int]) -> tuple[np.ndarray, np.ndarray]:
+        """The card counter's estimates for this observation: without and with memory."""
+        seat = obs["current"]["yourIndex"]
+        return (B.counter_prior(obs, seat, opp_deck),
+                B.counter_prior(obs, seat, opp_deck, known=self.tracker.vector()))
+
+
 @dataclass
 class Neural:
     """A seat played by a network. `key` groups seats sharing one model for batching."""
@@ -70,7 +104,7 @@ class Trajectory:
     logps: list[float] = field(default_factory=list)
     values: list[float] = field(default_factory=list)
     frames: list[int] = field(default_factory=list)  # engine decision (replay frame) of each step
-    known: list[np.ndarray] = field(default_factory=list)  # HandTracker vector at each step (with `labels`)
+    priors: list[tuple[np.ndarray, np.ndarray]] = field(default_factory=list)  # counter estimates (with `labels`)
     reward: float = 0.0
     belief: np.ndarray | None = None        # [T, N_BELIEF] uint8 labels (with `labels`)
     belief_prior: np.ndarray | None = None  # [T, N_BELIEF] float32 card counter, no memory
@@ -86,9 +120,8 @@ class _Live:
     enc: Encoded | None = None
     decisions: int = 0
     trajs: dict[int, Trajectory] = field(default_factory=dict)
-    histories: dict[int, History] = field(default_factory=dict)  # neural seats whose model reads events
-    trackers: dict[int, B.HandTracker] = field(default_factory=dict)  # recorded seats, with `labels`
-    observed: dict[int, int] = field(default_factory=dict)  # seat -> last decision fed to its history
+    views: dict[int, SeatView] = field(default_factory=dict)  # neural seats
+    observed: dict[int, int] = field(default_factory=dict)  # seat -> last decision fed to its view
 
     def advance(self) -> None:
         """Play until a neural seat needs the network, or the game ends."""
@@ -99,14 +132,11 @@ class _Live:
                 g.select(seat.agent(g.obs))
                 self.decisions += 1
                 continue
-            hist = self.histories.get(g.to_move)
+            view = self.views[g.to_move]
             if self.observed.get(g.to_move) != self.decisions:  # once per observation, not per pick
-                if hist is not None:
-                    hist.observe(g.obs)
-                if g.to_move in self.trackers:
-                    self.trackers[g.to_move].observe(g.obs)
+                view.observe(g.obs)
                 self.observed[g.to_move] = self.decisions
-            kind, what = _pending(g.obs, self.picks, self.decks[g.to_move], hist)
+            kind, what = view.pending(g.obs, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move])
             if kind == "submit":
                 g.select(list(what))
                 self.picks = []
@@ -154,12 +184,10 @@ def play_games(
     for spec in specs:
         lv = _Live(Game(*spec.decks, seed=spec.seed), spec.seats, spec.decks)
         for s, seat in enumerate(spec.seats):
-            if isinstance(seat, Neural) and seat.record:
-                lv.trajs[s] = Trajectory()
-            if isinstance(seat, Neural) and models[seat.key].cfg.events:
-                lv.histories[s] = History(models[seat.key].cfg.events)
-            if labels and s in lv.trajs:
-                lv.trackers[s] = B.HandTracker()
+            if isinstance(seat, Neural):
+                if seat.record:
+                    lv.trajs[s] = Trajectory()
+                lv.views[s] = SeatView(models[seat.key], tracker=labels and seat.record)
         lv.advance()
         live.append(lv)
 
@@ -185,8 +213,8 @@ def play_games(
                     tr.logps.append(lp)
                     tr.values.append(v)
                     tr.frames.append(lv.decisions)
-                    if seat in lv.trackers:
-                        tr.known.append(lv.trackers[seat].vector())
+                    if labels:
+                        tr.priors.append(lv.views[seat].priors(lv.game.obs, lv.decks[1 - seat]))
                 choice = enc.choices[a]
                 if choice < 0:  # STOP
                     lv.game.select(lv.picks)
@@ -218,25 +246,23 @@ def _label(lv: _Live) -> None:
         rows = [frames[k] for k in tr.frames]
         assert all(f["current"]["yourIndex"] == s for f in rows), "replay frames out of step with decisions"
         tr.belief = np.stack([B.labels(f, s) for f in rows])
-        tr.belief_prior = np.stack([B.counter_prior(f, s, lv.decks[1 - s]) for f in rows])
-        tr.belief_prior_hist = np.stack([B.counter_prior(f, s, lv.decks[1 - s], known=k)
-                                         for f, k in zip(rows, tr.known)])
+        tr.belief_prior = np.stack([p for p, _ in tr.priors])
+        tr.belief_prior_hist = np.stack([q for _, q in tr.priors])
 
 
 def policy_agent(model: PolicyNet, deck: list[int] = DRAGAPULT_DECK, greedy: bool = True, seed: int | None = None) -> Agent:
     """Kaggle-signature agent around a network (one forward per pick, batch of 1)."""
     gen = torch.Generator().manual_seed(seed or 0)
-    history = History(model.cfg.events) if model.cfg.events else None
+    view = SeatView(model)
 
     @torch.no_grad()
     def act(obs: dict) -> list[int]:
         if obs["select"] is None:
             return deck
-        if history is not None:
-            history.observe(obs)
+        view.observe(obs)
         picks: list[int] = []
         while True:
-            kind, what = _pending(obs, picks, deck, history)
+            kind, what = view.pending(obs, picks, deck, deck)  # the mirror match: same list both sides
             if kind == "submit":
                 return list(what)
             if kind == "forced":

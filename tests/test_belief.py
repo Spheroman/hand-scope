@@ -189,3 +189,86 @@ def test_hand_tracker_never_claims_a_card_the_hand_lacks(agent):
             bce_hist.append(B.bce(with_known, y))
     assert nonempty > 0.1 * n
     assert np.mean(bce_hist) < np.mean(bce_plain)
+
+
+def _batch_with(view_model):
+    """Decisions of a random game encoded through a SeatView (history, counter) for `view_model`."""
+    from hand_scope.rl.play import SeatView
+
+    agents = [random_agent(seed=0), random_agent(seed=1)]
+    views = [SeatView(view_model), SeatView(view_model)]
+    encs = []
+    with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
+        while not g.done and len(encs) < 64:
+            s = g.to_move
+            views[s].observe(g.obs)
+            kind, enc = views[s].pending(g.obs, [], DRAGAPULT_DECK, DRAGAPULT_DECK)
+            if kind == "choose":
+                encs.append(enc)
+            g.select(agents[s](g.obs))
+    return F.Flat.stack(encs)
+
+
+def test_belief_net_reads_history_and_policy_loss_never_reaches_it():
+    torch.manual_seed(0)
+    model = M.PolicyNet(M.ModelConfig(**SMALL, belief="net", belief_d=32, belief_layers=1))
+    assert model.cfg.events == 0 and model.history_len == F.N_EVENTS
+    b = M.to_torch(_batch_with(model).padded())
+    assert "ev_cat" in b
+    logits, value, h = model(b)
+    (logits.masked_fill(~b["opt_mask"], 0).sum() + value.sum()).backward()
+    assert all(p.grad is None or not p.grad.any() for p in model.belief_net.parameters())
+    assert any(p.grad is not None and p.grad.any() for p in model.belief_in.parameters())
+    model.zero_grad()
+    model(b)
+    model.belief_logits(h).sum().backward()
+    assert any(p.grad is not None and p.grad.any() for p in model.belief_net.parameters())
+    # The belief net's output reaches the value head.
+    with torch.no_grad():
+        v1 = model(b)[1]
+        model.belief_net.out[-1].bias.add_(3.0)
+        assert not torch.allclose(v1, model(b)[1])
+
+
+def test_counter_input_model_reads_the_card_counter():
+    torch.manual_seed(0)
+    model = M.PolicyNet(M.ModelConfig(**SMALL, belief="counter")).eval()
+    flat = _batch_with(model)
+    assert flat.counter is not None and flat.counter.shape == (len(flat), B.N_BELIEF)
+    assert ((flat.counter >= 0) & (flat.counter <= 1)).all() and flat.counter.any()
+    b = flat.padded()
+    with torch.no_grad():
+        v1 = model(M.to_torch(b))[1]
+        v2 = model(M.to_torch(dict(b, counter=np.zeros_like(b["counter"]))))[1]
+    assert not torch.allclose(v1, v2)
+    assert not hasattr(model, "belief_head") and not hasattr(model, "belief_net")
+
+
+@pytest.mark.parametrize("mode", ["net", "counter"])
+def test_trainer_and_arena_with_belief_input(tmp_path, mode):
+    cfg = TrainConfig(run=str(tmp_path / "run"), iterations=2, workers=2, games_per_worker=2,
+                      snapshot_every=1, eval_every=2, eval_games=4, eval_opponents=["random"],
+                      device="cpu", model=M.ModelConfig(**SMALL, belief=mode, belief_d=32, belief_layers=1))
+    Trainer(cfg, log=lambda *_: None).run()
+    steps = [r for r in map(json.loads, (tmp_path / "run" / "metrics.jsonl").read_text().splitlines()) if "policy_loss" in r]
+    if mode == "net":
+        assert all(r["belief_loss"] > 0 and r["belief_prior_hist_loss"] > 0 for r in steps)
+    else:
+        assert all("belief_loss" not in r for r in steps)
+    factory, deck = resolve(f"ppo:{tmp_path / 'run' / 'latest.pt'}")
+    agents = (factory(deck, seed=0), random_agent(seed=1))
+    with Game(deck, deck) as g:
+        while not g.done:
+            g.select(agents[g.to_move](g.obs))
+
+
+def test_viewer_value_model_with_belief_input(tmp_path):
+    from hand_scope.engine import supports_seed
+    from hand_scope.replay import play
+
+    if not supports_seed():
+        pytest.skip("recording needs the source-built engine")
+    path = tmp_path / "net.pt"
+    M.save(path, M.PolicyNet(M.ModelConfig(**SMALL, belief="net", belief_d=32, belief_layers=1)), deck=DRAGAPULT_DECK)
+    g = play(f"ppo:{path}", "random", 3)
+    assert all(0 <= f["value"] <= 1 for f in g["frames"])

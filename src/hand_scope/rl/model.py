@@ -4,18 +4,25 @@ The global token's output is the hidden vector `h` (value head, belief head).
 Each option token's output is scored to a logit, so the policy is a softmax over
 exactly the legal options the engine offered.
 
-With `events` > 0 (32 for new runs), the seat's most recent public events
-(`features.History`) join the sequence as tokens after the options, so the
-encoder sees the game's history and not only the current state.
+With `events` > 0, the seat's most recent public events (`features.History`)
+join the sequence as tokens after the options. Runs arm1-ev-s0 / arm2-ev-s0
+used 32; it diluted the policy's attention more than it informed it, so new
+runs default to 0 and give the history to the belief net instead.
 
 `belief` selects the arm (see plan.md):
-  - "none" (arm 1): no belief head.
+  - "none" (arm 1): no belief module.
   - "aux" (arm 2): a belief head on `h` predicts the opponent's hidden hand and
     prizes (`rl/belief.py`). It is trained as an auxiliary loss only; the policy
     never sees its output, so any effect comes through what the loss teaches `h`.
-  - "input" (arm 3): the same head, and its probabilities, detached, are also
-    appended to every option token before the policy head scores it. Detaching
-    keeps the head an honest predictor: the policy loss cannot bend it.
+  - "input": the same shared head, with its probabilities, detached, appended
+    to every option token (the first take on arm 3; superseded by "net").
+  - "net" (arm 3): a separate, smaller belief net reads the state and the last
+    `belief_events` public events and predicts the same facts, trained only on
+    the belief loss. Its probabilities, detached, are projected into the policy
+    net's global token, so both the policy and the value head can use them.
+    Detaching keeps it an honest predictor: the policy loss cannot bend it.
+  - "counter" (arm 4): the same input slot gets the hand-coded card counter
+    with memory (`belief.counter_prior` with `HandTracker`) instead. No learning.
 
 With `pointer` (the default for new runs), positions carry no meaning, as at a
 real table: board tokens know only whose Pokémon it is and whether it is active,
@@ -40,7 +47,9 @@ from torch import nn
 from hand_scope.rl import features as F
 from hand_scope.rl.belief import N_BELIEF
 
-BELIEF_MODES = ("none", "aux", "input")
+BELIEF_MODES = ("none", "aux", "input", "net", "counter")
+BELIEF_INPUT = ("net", "counter")  # modes that feed probabilities into the global token
+BELIEF_LEARNED = ("aux", "input", "net")  # modes trained on belief labels
 
 
 @dataclass
@@ -50,13 +59,16 @@ class ModelConfig:
     heads: int = 4
     ff: int = 256
     pointer: bool = True
-    belief: str = "none"  # none (arm 1), aux (arm 2), input (arm 3)
-    events: int = F.N_EVENTS  # public events per decision as extra tokens (0 = state only)
+    belief: str = "none"  # none (arm 1), aux (arm 2), net (arm 3), counter (arm 4); input: shared head fed to options
+    events: int = 0  # public events per decision as extra policy tokens (0 = state only)
+    belief_d: int = 64  # belief net ("net") width
+    belief_layers: int = 2
+    belief_events: int = F.N_EVENTS  # public events the belief net reads
 
     def __post_init__(self) -> None:
         if self.belief not in BELIEF_MODES:
             raise ValueError(f"belief must be one of {BELIEF_MODES}, not {self.belief!r}")
-        if self.events < 0:
+        if self.events < 0 or self.belief_events < 0:
             raise ValueError("events must be >= 0")
 
     @staticmethod
@@ -65,6 +77,67 @@ class ModelConfig:
         `belief`, a model without a belief head; before `events`, a model that sees only the
         current state."""
         return ModelConfig(**{"pointer": False, "belief": "none", "events": 0, **d})
+
+
+class EventEmbed(nn.Module):
+    """Event rows (`features.History`) as tokens of width d; card embeddings are passed in
+    so a net can share them with its other tokens."""
+
+    def __init__(self, d: int, n: int):
+        super().__init__()
+        self.n = n
+        self.num = nn.Linear(F.EVENT_DIM, d)
+        self.etype = nn.Embedding(F.N_EVENT_TYPES, d)
+        self.side = nn.Embedding(3, d)
+        self.src = nn.Embedding(F.N_AREAS, d)
+        self.dst = nn.Embedding(F.N_AREAS, d)
+        self.age = nn.Embedding(n, d)
+        self.kind = nn.Parameter(torch.randn(d) * 0.02)
+
+    def forward(self, b: dict, card: nn.Embedding, card2: nn.Embedding, attack: nn.Embedding) -> torch.Tensor:
+        ec = b["ev_cat"]
+        age = ec[..., 7]
+        valid = b["ev_mask"] & (age < self.n)  # a net reading fewer events than the history holds
+        tok = (self.num(b["ev_num"]) + self.etype(ec[..., 0]) + self.side(ec[..., 1]) + card(ec[..., 2])
+               + card2(ec[..., 3]) + self.src(ec[..., 4]) + self.dst(ec[..., 5]) + attack(ec[..., 6])
+               + self.age(age.clamp(max=self.n - 1)) + self.kind)
+        return tok, valid
+
+
+class BeliefNet(nn.Module):
+    """Arm 3's belief module: its own small transformer over [global, board, events] that
+    predicts the opponent's hidden hand and prizes (`N_BELIEF` logits)."""
+
+    def __init__(self, cfg: ModelConfig):
+        super().__init__()
+        d = cfg.belief_d
+        self.card = nn.Embedding(F.N_CARDS, d, padding_idx=0)
+        self.card2 = nn.Embedding(F.N_CARDS, d, padding_idx=0)
+        self.attack = nn.Embedding(F.N_ATTACK_BUCKETS, d, padding_idx=0)
+        self.glob_in = nn.Linear(F.GLOBAL_DIM, d)
+        self.stadium = nn.Embedding(F.N_CARDS, d, padding_idx=0)
+        self.board_in = nn.Linear(F.BOARD_DIM, d)
+        self.role = nn.Embedding(4, d)
+        self.kind = nn.Parameter(torch.randn(2, d) * 0.02)
+        self.events = EventEmbed(d, cfg.belief_events) if cfg.belief_events else None
+        layer = nn.TransformerEncoderLayer(d, 4, 2 * d, dropout=0.0, batch_first=True, norm_first=True)
+        self.encoder = nn.TransformerEncoder(layer, cfg.belief_layers, enable_nested_tensor=False)
+        self.norm = nn.LayerNorm(d)
+        self.out = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, N_BELIEF))
+
+    def forward(self, b: dict[str, torch.Tensor]) -> torch.Tensor:
+        glob = self.glob_in(b["glob_num"]) + self.stadium(b["glob_cat"][:, 4]) + self.kind[0]
+        bc, slot = b["board_cat"], b["board_slot"]
+        board = (self.board_in(b["board_num"]) + self.card(bc[..., 0]) + self.card2(bc[..., 1])
+                 + self.role(2 * (slot // F.SIDE_SLOTS) + (slot % F.SIDE_SLOTS != 0).long()) + self.kind[1])
+        tokens = [glob[:, None], board]
+        valid = [torch.ones_like(b["board_mask"][:, :1]), b["board_mask"]]
+        if self.events is not None:
+            ev, ev_valid = self.events(b, self.card, self.card2, self.attack)
+            tokens.append(ev)
+            valid.append(ev_valid)
+        x = self.norm(self.encoder(torch.cat(tokens, 1), src_key_padding_mask=~torch.cat(valid, 1)))
+        return self.out(x[:, 0]).float()
 
 
 class PolicyNet(nn.Module):
@@ -115,15 +188,31 @@ class PolicyNet(nn.Module):
 
         policy_in = d + (N_BELIEF if cfg.belief == "input" else 0)
         self.policy = nn.Sequential(nn.Linear(policy_in, d), nn.ReLU(), nn.Linear(d, 1))
-        if cfg.belief != "none":
-            self.belief_head = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, N_BELIEF))
         self.value = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, 1))
         nn.init.zeros_(self.policy[-1].weight)
         nn.init.zeros_(self.policy[-1].bias)
+        if cfg.belief in ("aux", "input"):
+            self.belief_head = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, N_BELIEF))
+        if cfg.belief in BELIEF_INPUT:
+            self.belief_in = nn.Linear(N_BELIEF, d)
+        if cfg.belief == "net":
+            self.belief_net = BeliefNet(cfg)
+        self._belief_logits: torch.Tensor | None = None
+
+    @property
+    def history_len(self) -> int:
+        """Events per decision any part of the model reads (the `History` window to keep)."""
+        return max(self.cfg.events, self.cfg.belief_events if self.cfg.belief == "net" else 0)
+
+    def belief_logits(self, h: torch.Tensor) -> torch.Tensor:
+        """The trainable belief logits of the last forward pass (`h` is that pass's hidden vector)."""
+        if self.cfg.belief == "net":
+            return self._belief_logits
+        return self.belief_head(h)
 
     def forward(self, b: dict[str, torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Returns (logits [B, n] with -inf on padding, value [B] in (-1, 1), h [B, d]).
-        The belief logits are `belief_head(h)`, computed by the caller that trains them."""
+        The trainable belief logits are `belief_logits(h)`, for the caller that trains them."""
         gc = b["glob_cat"]
         glob = (self.glob_in(b["glob_num"]) + self.sel_type(gc[:, 0]) + self.sel_ctx(gc[:, 1])
                 + self.effect(gc[:, 2]) + self.ctx_card(gc[:, 3]) + self.stadium(gc[:, 4])
@@ -141,6 +230,14 @@ class PolicyNet(nn.Module):
         else:
             board = board + self.slot(b["board_slot"])
             opts = opts + self.src_slot(oc[..., 3]) + self.tgt_slot(oc[..., 4])
+
+        if self.cfg.belief in BELIEF_INPUT:
+            if self.cfg.belief == "net":
+                self._belief_logits = self.belief_net(b)
+                p = torch.sigmoid(self._belief_logits).detach()
+            else:
+                p = b["counter"]
+            glob = glob + self.belief_in(p.to(glob.dtype))
 
         tokens = [glob[:, None], board, opts]
         valid = [torch.ones_like(b["board_mask"][:, :1]), b["board_mask"], b["opt_mask"]]

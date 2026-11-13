@@ -49,7 +49,7 @@ class _Worker:
     def __init__(self, cfg: dict):
         torch.set_num_threads(1)
         self.model = M.PolicyNet(M.ModelConfig(**cfg)).eval()
-        self.labels = self.model.cfg.belief != "none"  # record belief targets for the learner
+        self.labels = self.model.cfg.belief in M.BELIEF_LEARNED  # record belief targets for the learner
         self.pool: OrderedDict[str, M.PolicyNet] = OrderedDict()
 
     def _load_current(self, weights: bytes) -> None:

@@ -14,7 +14,7 @@ from hand_scope.rl.play import GameSpec, Neural, Scripted, play_games, trajector
 from hand_scope.rl.ppo import gae
 from hand_scope.rl.train import TrainConfig, Trainer
 
-SMALL = M.ModelConfig(d=32, layers=1, heads=2, ff=64)
+SMALL = M.ModelConfig(d=32, layers=1, heads=2, ff=64, events=F.N_EVENTS)
 
 
 def random_observations(n_games: int = 3):
@@ -261,7 +261,7 @@ def test_model_reads_events_and_legacy_models_ignore_them():
     legacy = M.PolicyNet(M.ModelConfig(d=32, layers=1, heads=2, ff=64, events=0)).eval()
     with torch.no_grad():
         assert torch.equal(legacy(M.to_torch(b))[1], legacy(M.to_torch(changed))[1])
-    assert M.ModelConfig().events == F.N_EVENTS
+    assert M.ModelConfig().events == 0  # new runs give the history to the belief net, not the policy
     assert M.ModelConfig.from_dict({"d": 128, "layers": 3, "heads": 4, "ff": 256}).events == 0
 
 
