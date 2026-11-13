@@ -1,8 +1,17 @@
 """Actor-critic network: a small transformer over [global, board, options].
 
-The global token's output is the hidden vector `h` (value head, and later the
-belief head). Each option token's output is scored to a logit, so the policy is
-a softmax over exactly the legal options the engine offered.
+The global token's output is the hidden vector `h` (value head, belief head).
+Each option token's output is scored to a logit, so the policy is a softmax over
+exactly the legal options the engine offered.
+
+`belief` selects the arm (see plan.md):
+  - "none" (arm 1): no belief head.
+  - "aux" (arm 2): a belief head on `h` predicts the opponent's hidden hand and
+    prizes (`rl/belief.py`). It is trained as an auxiliary loss only; the policy
+    never sees its output, so any effect comes through what the loss teaches `h`.
+  - "input" (arm 3): the same head, and its probabilities, detached, are also
+    appended to every option token before the policy head scores it. Detaching
+    keeps the head an honest predictor: the policy loss cannot bend it.
 
 With `pointer` (the default for new runs), positions carry no meaning, as at a
 real table: board tokens know only whose Pokémon it is and whether it is active,
@@ -25,6 +34,9 @@ import torch
 from torch import nn
 
 from hand_scope.rl import features as F
+from hand_scope.rl.belief import N_BELIEF
+
+BELIEF_MODES = ("none", "aux", "input")
 
 
 @dataclass
@@ -34,11 +46,17 @@ class ModelConfig:
     heads: int = 4
     ff: int = 256
     pointer: bool = True
+    belief: str = "none"  # none (arm 1), aux (arm 2), input (arm 3)
+
+    def __post_init__(self) -> None:
+        if self.belief not in BELIEF_MODES:
+            raise ValueError(f"belief must be one of {BELIEF_MODES}, not {self.belief!r}")
 
     @staticmethod
     def from_dict(d: dict) -> ModelConfig:
-        """Configs saved before `pointer` existed describe the slot-embedding model."""
-        return ModelConfig(**{"pointer": False, **d})
+        """Configs saved before `pointer` existed describe the slot-embedding model; before
+        `belief`, a model without a belief head."""
+        return ModelConfig(**{"pointer": False, "belief": "none", **d})
 
 
 class PolicyNet(nn.Module):
@@ -79,13 +97,17 @@ class PolicyNet(nn.Module):
         self.encoder = nn.TransformerEncoder(layer, cfg.layers, enable_nested_tensor=False)
         self.norm = nn.LayerNorm(d)
 
-        self.policy = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, 1))
+        policy_in = d + (N_BELIEF if cfg.belief == "input" else 0)
+        self.policy = nn.Sequential(nn.Linear(policy_in, d), nn.ReLU(), nn.Linear(d, 1))
+        if cfg.belief != "none":
+            self.belief_head = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, N_BELIEF))
         self.value = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, 1))
         nn.init.zeros_(self.policy[-1].weight)
         nn.init.zeros_(self.policy[-1].bias)
 
     def forward(self, b: dict[str, torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Returns (logits [B, n] with -inf on padding, value [B] in (-1, 1), h [B, d])."""
+        """Returns (logits [B, n] with -inf on padding, value [B] in (-1, 1), h [B, d]).
+        The belief logits are `belief_head(h)`, computed by the caller that trains them."""
         gc = b["glob_cat"]
         glob = (self.glob_in(b["glob_num"]) + self.sel_type(gc[:, 0]) + self.sel_ctx(gc[:, 1])
                 + self.effect(gc[:, 2]) + self.ctx_card(gc[:, 3]) + self.stadium(gc[:, 4])
@@ -110,7 +132,11 @@ class PolicyNet(nn.Module):
 
         h = x[:, 0]
         n_board = board.shape[1]
-        logits = self.policy(x[:, 1 + n_board:]).squeeze(-1).float()
+        opt_out = x[:, 1 + n_board:]
+        if self.cfg.belief == "input":
+            belief = torch.sigmoid(self.belief_head(h)).detach().to(opt_out.dtype)
+            opt_out = torch.cat([opt_out, belief[:, None].expand(-1, opt_out.shape[1], -1)], -1)
+        logits = self.policy(opt_out).squeeze(-1).float()
         logits = logits.masked_fill(~b["opt_mask"], float("-inf"))
         value = torch.tanh(self.value(h).squeeze(-1).float())
         return logits, value, h

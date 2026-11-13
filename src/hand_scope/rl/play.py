@@ -4,6 +4,11 @@ A selection asks for between `minCount` and `maxCount` options. The policy
 picks one option per forward pass; once `minCount` picks are in, a STOP choice
 is offered as well. Picks with only one legal choice are made without the
 network and are not recorded.
+
+With `labels`, each recorded decision also gets belief targets for the belief
+head (`rl/belief.py`): after the game, the engine's full-information replay is
+read, and the frame of each recorded decision gives the opponent's hidden hand
+and prizes at that moment, along with the card counter's estimate of them.
 """
 
 from __future__ import annotations
@@ -18,6 +23,7 @@ import torch
 from hand_scope.agents import Agent
 from hand_scope.decks import DRAGAPULT_DECK
 from hand_scope.engine import Game
+from hand_scope.rl import belief as B
 from hand_scope.rl.features import Encoded, Flat, encode
 from hand_scope.rl.model import PolicyNet, to_torch
 
@@ -61,7 +67,10 @@ class Trajectory:
     actions: list[int] = field(default_factory=list)
     logps: list[float] = field(default_factory=list)
     values: list[float] = field(default_factory=list)
+    frames: list[int] = field(default_factory=list)  # engine decision (replay frame) of each step
     reward: float = 0.0
+    belief: np.ndarray | None = None        # [T, N_BELIEF] uint8 labels (with `labels`)
+    belief_prior: np.ndarray | None = None  # [T, N_BELIEF] float32 card-counter estimate
 
 
 @dataclass
@@ -121,9 +130,11 @@ def play_games(
     models: dict[Hashable, PolicyNet],
     greedy: bool | Callable[[Hashable], bool] = False,
     generator: torch.Generator | None = None,
+    labels: bool = False,
 ) -> list[GameResult]:
     """Play all games concurrently; every network forward covers all games
-    currently waiting on that network."""
+    currently waiting on that network. With `labels`, recorded trajectories get
+    belief targets (see the module docstring)."""
     is_greedy = greedy if callable(greedy) else (lambda _k: greedy)
     live = []
     for spec in specs:
@@ -155,6 +166,7 @@ def play_games(
                     tr.actions.append(a)
                     tr.logps.append(lp)
                     tr.values.append(v)
+                    tr.frames.append(lv.decisions)
                 choice = enc.choices[a]
                 if choice < 0:  # STOP
                     lv.game.select(lv.picks)
@@ -170,10 +182,23 @@ def play_games(
         result = lv.game.result if lv.game.done else 2
         for s, tr in lv.trajs.items():
             tr.reward = 0.0 if result == 2 else (1.0 if result == s else -1.0)
+        if labels and any(tr.encs for tr in lv.trajs.values()):
+            _label(lv)
         deck_counts = tuple(p["deckCount"] for p in lv.game.obs["current"]["players"])
         out.append(GameResult(result, lv.trajs, lv.decisions, deck_counts))
         lv.game.close()
     return out
+
+
+def _label(lv: _Live) -> None:
+    frames = lv.game.replay()
+    for s, tr in lv.trajs.items():
+        if not tr.encs:
+            continue
+        rows = [frames[k] for k in tr.frames]
+        assert all(f["current"]["yourIndex"] == s for f in rows), "replay frames out of step with decisions"
+        tr.belief = np.stack([B.labels(f, s) for f in rows])
+        tr.belief_prior = np.stack([B.counter_prior(f, s, lv.decks[1 - s]) for f in rows])
 
 
 def policy_agent(model: PolicyNet, deck: list[int] = DRAGAPULT_DECK, greedy: bool = True, seed: int | None = None) -> Agent:
@@ -219,7 +244,10 @@ def trajectories_to_arrays(trajs: list[Trajectory]) -> dict[str, np.ndarray | Fl
         rewards.append(r)
         dones.append(d)
     cat = lambda xs, dt: np.concatenate(xs).astype(dt) if xs else np.zeros(0, dt)
+    labelled = bool(trajs) and all(t.belief is not None for t in trajs)
     return {
+        "belief": np.concatenate([t.belief for t in trajs]) if labelled else None,
+        "belief_prior": np.concatenate([t.belief_prior for t in trajs]) if labelled else None,
         "obs": Flat.stack(encs) if encs else None,
         "actions": cat([t.actions for t in trajs], np.int64),
         "logps": cat([t.logps for t in trajs], np.float32),
