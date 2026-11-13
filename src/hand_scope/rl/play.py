@@ -8,7 +8,9 @@ network and are not recorded.
 With `labels`, each recorded decision also gets belief targets for the belief
 head (`rl/belief.py`): after the game, the engine's full-information replay is
 read, and the frame of each recorded decision gives the opponent's hidden hand
-and prizes at that moment, along with the card counter's estimate of them.
+and prizes at that moment, along with the card counter's estimates of them:
+without memory, and with the cards the seat's public log shows going into the
+opponent's hand (`belief.HandTracker`, kept per seat during play).
 """
 
 from __future__ import annotations
@@ -68,9 +70,11 @@ class Trajectory:
     logps: list[float] = field(default_factory=list)
     values: list[float] = field(default_factory=list)
     frames: list[int] = field(default_factory=list)  # engine decision (replay frame) of each step
+    known: list[np.ndarray] = field(default_factory=list)  # HandTracker vector at each step (with `labels`)
     reward: float = 0.0
     belief: np.ndarray | None = None        # [T, N_BELIEF] uint8 labels (with `labels`)
-    belief_prior: np.ndarray | None = None  # [T, N_BELIEF] float32 card-counter estimate
+    belief_prior: np.ndarray | None = None  # [T, N_BELIEF] float32 card counter, no memory
+    belief_prior_hist: np.ndarray | None = None  # [T, N_BELIEF] float32 card counter with HandTracker
 
 
 @dataclass
@@ -83,6 +87,7 @@ class _Live:
     decisions: int = 0
     trajs: dict[int, Trajectory] = field(default_factory=dict)
     histories: dict[int, History] = field(default_factory=dict)  # neural seats whose model reads events
+    trackers: dict[int, B.HandTracker] = field(default_factory=dict)  # recorded seats, with `labels`
     observed: dict[int, int] = field(default_factory=dict)  # seat -> last decision fed to its history
 
     def advance(self) -> None:
@@ -95,8 +100,11 @@ class _Live:
                 self.decisions += 1
                 continue
             hist = self.histories.get(g.to_move)
-            if hist is not None and self.observed.get(g.to_move) != self.decisions:
-                hist.observe(g.obs)  # once per observation, not per pick
+            if self.observed.get(g.to_move) != self.decisions:  # once per observation, not per pick
+                if hist is not None:
+                    hist.observe(g.obs)
+                if g.to_move in self.trackers:
+                    self.trackers[g.to_move].observe(g.obs)
                 self.observed[g.to_move] = self.decisions
             kind, what = _pending(g.obs, self.picks, self.decks[g.to_move], hist)
             if kind == "submit":
@@ -150,6 +158,8 @@ def play_games(
                 lv.trajs[s] = Trajectory()
             if isinstance(seat, Neural) and models[seat.key].cfg.events:
                 lv.histories[s] = History(models[seat.key].cfg.events)
+            if labels and s in lv.trajs:
+                lv.trackers[s] = B.HandTracker()
         lv.advance()
         live.append(lv)
 
@@ -175,6 +185,8 @@ def play_games(
                     tr.logps.append(lp)
                     tr.values.append(v)
                     tr.frames.append(lv.decisions)
+                    if seat in lv.trackers:
+                        tr.known.append(lv.trackers[seat].vector())
                 choice = enc.choices[a]
                 if choice < 0:  # STOP
                     lv.game.select(lv.picks)
@@ -207,6 +219,8 @@ def _label(lv: _Live) -> None:
         assert all(f["current"]["yourIndex"] == s for f in rows), "replay frames out of step with decisions"
         tr.belief = np.stack([B.labels(f, s) for f in rows])
         tr.belief_prior = np.stack([B.counter_prior(f, s, lv.decks[1 - s]) for f in rows])
+        tr.belief_prior_hist = np.stack([B.counter_prior(f, s, lv.decks[1 - s], known=k)
+                                         for f, k in zip(rows, tr.known)])
 
 
 def policy_agent(model: PolicyNet, deck: list[int] = DRAGAPULT_DECK, greedy: bool = True, seed: int | None = None) -> Agent:
@@ -259,6 +273,7 @@ def trajectories_to_arrays(trajs: list[Trajectory]) -> dict[str, np.ndarray | Fl
     return {
         "belief": np.concatenate([t.belief for t in trajs]) if labelled else None,
         "belief_prior": np.concatenate([t.belief_prior for t in trajs]) if labelled else None,
+        "belief_prior_hist": np.concatenate([t.belief_prior_hist for t in trajs]) if labelled else None,
         "obs": Flat.stack(encs) if encs else None,
         "actions": cat([t.actions for t in trajs], np.int64),
         "logps": cat([t.logps for t in trajs], np.float32),

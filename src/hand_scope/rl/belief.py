@@ -11,10 +11,14 @@ which line up one to one with decisions: frame k is the state in which the k-th
 `Game.select` was made. The labels are training targets only; the policy's
 observation stays public information.
 
-`counter_prior` is the hand-coded card counter (arm 4's estimate): deck list
-minus every opponent card in public view, with unseen copies spread uniformly
-over hand, prizes and deck. Its loss on the same labels is the bar the learned
-head has to clear.
+`counter_prior` is the hand-coded card counter: deck list minus every
+opponent card in public view, with unseen copies spread uniformly over hand,
+prizes and deck. It has no memory. `HandTracker` adds the memory from the
+public event log: cards the opponent revealed on their way into its hand
+(searches, discard retrievals) and has not visibly played or discarded since.
+With it, `counter_prior(..., known=...)` puts those cards in the hand for
+certain and spreads the rest uniformly (arm 4's estimate). The losses of both
+on the same labels are the bars the learned head has to clear.
 """
 
 from __future__ import annotations
@@ -75,8 +79,59 @@ def _p_any(unseen: int, copies: int, drawn: int) -> float:
     return 1.0 - p_none
 
 
-def counter_prior(frame: dict, seat: int, deck: list[int] = DRAGAPULT_DECK) -> np.ndarray:
+AREA_HAND = 2
+
+
+class HandTracker:
+    """Cards known to be in the opponent's hand, from one seat's public event log.
+
+    Fed like `features.History`: once per observation the seat receives. A card
+    enters the known set when it is moved into the opponent's hand face up
+    (a search, a discard retrieval), and leaves it when that card is seen
+    leaving the hand (played, attached, evolved onto a Pokémon, discarded or
+    shuffled away face up). A face-down move out of the hand (a hand shuffled
+    into the deck, a face-down setup placement) could have taken any card, so
+    it clears the set. The set never claims a card the hand does not hold
+    (checked against the replay in tests)."""
+
+    def __init__(self) -> None:
+        self.known: Counter = Counter()
+        self._clock: tuple[int, int] | None = None
+
+    def observe(self, obs: dict) -> None:
+        cur = obs["current"]
+        clock = (cur.get("round", 1), cur["turn"])
+        if self._clock is not None and (clock[0] != self._clock[0] or clock[1] < self._clock[1]):
+            self.known.clear()
+        self._clock = clock
+        me = cur["yourIndex"]
+        for e in obs.get("logs") or ():
+            if e.get("playerIndex") == me:
+                continue
+            t, c = e["type"], e.get("cardId")
+            if t == 6 and c is not None and e.get("toArea") == AREA_HAND and e.get("fromArea") != AREA_HAND:
+                self.known[c] += 1
+            elif c is not None and (t in (10, 11, 12) or (t == 6 and e.get("fromArea") == AREA_HAND)):
+                if self.known[c] > 0:
+                    self.known[c] -= 1
+            elif t == 7 and e.get("fromArea") == AREA_HAND:
+                self.known.clear()
+        self.known += Counter()  # drop zero entries
+
+    def vector(self) -> np.ndarray:
+        """[N_TYPES] uint8 copies known to be in the opponent's hand."""
+        out = np.zeros(N_TYPES, np.uint8)
+        for cid, n in self.known.items():
+            if cid in _POS:
+                out[_POS[cid]] = n
+        return out
+
+
+def counter_prior(frame: dict, seat: int, deck: list[int] = DRAGAPULT_DECK,
+                  known: np.ndarray | None = None) -> np.ndarray:
     """[N_BELIEF] float32: the card counter's probabilities for the same facts as `labels`.
+    With `known` (a `HandTracker.vector()`), those copies are in the hand for certain and
+    the remaining hand slots, prizes and deck share the other unseen copies uniformly.
 
     A card that is mid-play (a Trainer still resolving, cards being looked at) is in none of
     the counted zones, so the unseen total can exceed hand + prizes + deck by a card or two;
@@ -86,11 +141,21 @@ def counter_prior(frame: dict, seat: int, deck: list[int] = DRAGAPULT_DECK) -> n
     unseen = public_unseen(frame, seat, deck)
     total = opp["handCount"] + len(opp.get("prize") or []) + opp["deckCount"]
     total = max(total, sum(unseen.values()))
+    hand = opp["handCount"]
     out = np.zeros(N_BELIEF, np.float32)
-    for k, n in enumerate((opp["handCount"], len(opp.get("prize") or []))):
+    if known is not None:
+        for cid in list(unseen):
+            k = min(int(known[_POS[cid]]), unseen[cid]) if cid in _POS else 0
+            if k:
+                out[_POS[cid]] = 1.0
+                unseen[cid] -= k
+                total -= k
+                hand -= k
+        hand = max(hand, 0)
+    for z, n in enumerate((hand, len(opp.get("prize") or []))):
         for cid, c in unseen.items():
-            if cid in _POS:
-                out[k * N_TYPES + _POS[cid]] = _p_any(total, c, n)
+            if cid in _POS and not (z == 0 and out[_POS[cid]] == 1.0):
+                out[z * N_TYPES + _POS[cid]] = _p_any(total, c, n)
     return out
 
 

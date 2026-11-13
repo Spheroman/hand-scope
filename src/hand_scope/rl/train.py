@@ -8,8 +8,9 @@ Each iteration:
   2. GAE over complete games; reward +1 / -1 / 0 at the end only.
   3. PPO update on the learner device. With a belief head, rollouts carry
      belief targets (the opponent's hidden hand and prizes) and the update adds
-     their cross-entropy; the card counter's loss on the same targets is logged
-     beside it (`belief_loss` vs `belief_prior_loss`).
+     their cross-entropy; the card counters' losses on the same targets are
+     logged beside it (`belief_loss` vs `belief_prior_loss`, no memory, and
+     `belief_prior_hist_loss`, with the public log's known hand cards).
   4. Every `snapshot_every` iterations the policy joins the pool; every
      `eval_every` iterations it plays the frozen evaluation opponents (greedy,
      seeded like scripts/arena.py, so the numbers match an arena run).
@@ -154,7 +155,7 @@ class Trainer:
         data = {"obs": Flat.concat([p["obs"] for p in parts])}
         for k in ("actions", "logps", "values", "rewards", "dones"):
             data[k] = np.concatenate([p[k] for p in parts])
-        for k in ("belief", "belief_prior"):
+        for k in ("belief", "belief_prior", "belief_prior_hist"):
             data[k] = np.concatenate([p[k] for p in parts]) if all(p.get(k) is not None for p in parts) else None
         return data, [o for r in results for o in r["outcomes"]]
 
@@ -208,6 +209,7 @@ class Trainer:
                        cfg.ppo, self.device, self.rng, belief=data["belief"])
         if data["belief"] is not None:
             stats["belief_prior_loss"] = B.bce(data["belief_prior"], data["belief"])
+            stats["belief_prior_hist_loss"] = B.bce(data["belief_prior_hist"], data["belief"])
         t2 = time.perf_counter()
 
         self.iteration += 1
@@ -282,7 +284,8 @@ def format_step(m: dict) -> str:
             f"wr pool {f(m['train_winrate_pool'])} newest {f(m['train_winrate_newest'])}  "
             f"ent {m['entropy']:.3f} kl {m['approx_kl']:.4f} clip {m['clip_frac']:.3f} "
             f"vloss {m['value_loss']:.3f} ev {m['explained_var']:.2f}  len {m['game_decisions']:.0f}"
-            + (f"  belief {m['belief_loss']:.4f} (counter {m['belief_prior_loss']:.4f})"
+            + (f"  belief {m['belief_loss']:.4f} (counter {m['belief_prior_loss']:.4f}, "
+               f"with history {m['belief_prior_hist_loss']:.4f})"
                if m.get("belief_loss") is not None else "")
             + (f"  gpu {m['gpu_mem_gib']:.1f}G" if m.get("gpu_mem_gib") is not None else ""))
 

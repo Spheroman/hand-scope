@@ -72,6 +72,7 @@ def test_rollouts_carry_labels_from_the_right_decision():
             assert y[B.N_TYPES:].sum() <= round(e.glob_num[OPP_PRIZES] * 6)
     hand_sizes = [round(e.glob_num[OPP_HAND] * 10) for t in trajs for e in t.encs]
     assert len(set(hand_sizes)) > 3  # the check above saw varied hands
+    assert all(t.belief_prior_hist.shape == t.belief_prior.shape for t in trajs)
     data = trajectories_to_arrays(trajs)
     assert data["belief"].shape == (len(data["actions"]), B.N_BELIEF) and data["belief"].dtype == np.uint8
     assert trajectories_to_arrays([t for r in play_games(specs[:1], {"m": model}) for t in r.trajs.values()])["belief"] is None
@@ -144,7 +145,8 @@ def test_trainer_with_belief_head(tmp_path):
     Trainer(cfg, log=lambda *_: None).run()
     rows = [json.loads(line) for line in (tmp_path / "run" / "metrics.jsonl").read_text().splitlines()]
     steps = [r for r in rows if "policy_loss" in r]
-    assert all(r["belief_loss"] > 0 and 0 < r["belief_prior_loss"] < 1 for r in steps)
+    assert all(r["belief_loss"] > 0 and 0 < r["belief_prior_hist_loss"] <= r["belief_prior_loss"] + 1e-9 < 1
+               for r in steps)
     assert json.loads((tmp_path / "run" / "config.json").read_text())["model"]["belief"] == "aux"
     # Checkpoints with a belief head play in the arena.
     factory, deck = resolve(f"ppo:{tmp_path / 'run' / 'latest.pt'}")
@@ -156,3 +158,34 @@ def test_trainer_with_belief_head(tmp_path):
     t = Trainer(cfg, resume=True, log=lambda *_: None)
     t.run()
     assert t.iteration == 3
+
+
+@pytest.mark.parametrize("agent", ["heuristic_v5", "random"])
+def test_hand_tracker_never_claims_a_card_the_hand_lacks(agent):
+    """Against the replay's true hands: the known set is always a subset, it is often
+    non-empty, and the counter that uses it scores better than the one without memory."""
+    factory, deck = resolve(agent)
+    nonempty = n = 0
+    bce_plain, bce_hist = [], []
+    for game in range(12):
+        agents = (factory(deck, seed=2 * game), factory(deck, seed=2 * game + 1))
+        trackers, snaps = [B.HandTracker(), B.HandTracker()], []
+        with Game(deck, deck) as g:
+            while not g.done:
+                s = g.to_move
+                trackers[s].observe(g.obs)
+                snaps.append((s, trackers[s].vector()))
+                g.select(agents[s](g.obs))
+            frames = g.replay()
+        for k, (s, known) in enumerate(snaps):
+            hand = B.Counter(c["id"] for c in frames[k]["current"]["players"][1 - s]["hand"] if c)
+            assert all(hand[cid] >= known[B._POS[cid]] for cid in B.CARD_IDS)
+            n += 1
+            nonempty += known.any()
+            y = B.labels(frames[k], s)
+            with_known = B.counter_prior(frames[k], s, known=known)
+            assert (with_known[:B.N_TYPES][known > 0] == 1).all() and (with_known[y == 1] > 0).all()
+            bce_plain.append(B.bce(B.counter_prior(frames[k], s), y))
+            bce_hist.append(B.bce(with_known, y))
+    assert nonempty > 0.1 * n
+    assert np.mean(bce_hist) < np.mean(bce_plain)
