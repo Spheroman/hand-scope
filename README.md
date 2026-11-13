@@ -179,6 +179,33 @@ Output: console, `<run>/metrics.jsonl` (one row per iteration, plus a row
 per evaluation), `<run>/pool/itNNNNN.pt`, and `<run>/latest.pt` (weights,
 optimizer, pool and RNG state for `--resume`). `--help` lists every setting.
 
+### Belief head (arms 2 and 3)
+
+```sh
+uv run python scripts/train.py --run runs/arm2-s0 --seed 0 --iterations 2000 --belief aux --belief-coef 0.3
+uv run python scripts/train.py --run runs/arm3-s0 --seed 0 --iterations 2000 --belief input
+```
+
+- **Targets** (`rl/belief.py`). For each of the deck's 25 card types: is at
+  least one copy in the opponent's hand, and is at least one among its prizes?
+  That makes 50 binary facts. The deck is then fixed by elimination. Labels
+  are read from the engine's full-information replay when a game ends: frame k
+  is the state of the k-th decision. They are training targets only, and the
+  observation stays public.
+- **Head.** A 2-layer MLP on `h`, trained with binary cross-entropy. Total loss
+  = PPO loss + `belief_coef` × BCE.
+  - `--belief aux` (arm 2): the prediction is discarded, so the loss can only
+    act through what it teaches the encoder.
+  - `--belief input` (arm 3): the probabilities, detached, are also appended to
+    every option token before the policy head scores it.
+  - `--belief none` (arm 1) is the default, and older checkpoints load that way.
+- **Logged per iteration.** `belief_loss`: the head's BCE, averaged over the
+  first PPO epoch, so each minibatch is scored before it is trained on.
+  `belief_prior_loss`: the BCE of the card counter on the same labels. The
+  counter takes the deck list minus the opponent's public cards and spreads
+  the unseen copies uniformly over hand, prizes and deck (arm 4's estimate).
+  The head is useful once it gets below the counter.
+
 ## Layout
 
 ```
@@ -191,7 +218,7 @@ src/hand_scope/
   stats.py    Wilson intervals
   competency.py  competency checks (deck-out losses)
   replay.py   recording games for the viewer
-  rl/         PPO self-play: features, model, batched play, workers, ppo, train loop
+  rl/         PPO self-play: features, model, belief targets, batched play, workers, ppo, train loop
 scripts/      arena, train, competency, record_games, snapshot, engine build (+ engine_seed.cpp), benchmarks
 tests/        engine, agent and RL tests; parity/ engine parity check
 results/      finished runs: config, metrics, final weights, 2000-game checks
