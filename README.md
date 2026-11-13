@@ -156,7 +156,10 @@ This is arm 1 of the plan (no belief module):
   "attach to this Munkidori" carries what the Munkidori already has. The model
   gives the same output whatever the bench order. Arm 1 seeds 0 and 1 were
   trained before this (`--no-pointer`, slot embeddings), and their checkpoints
-  still load that way.
+  still load that way. The arm 1 baseline is now
+  [`results/arm1-ptr-s0`](results/arm1-ptr-s0/README.md), trained with
+  `--pointer`. Its final checkpoint beats seed 0's 62–38 and seed 1's 53–47
+  head to head.
 - **Self-play.** Opponents are frozen snapshots from `<run>/pool/` (one every
   `--snapshot-every` iterations), sampled with PFSP weights `(1 - win rate)^2`
   so pool members that still beat us are played more. `--self-play F` mixes
