@@ -82,8 +82,21 @@ their READMEs. The last column is head-to-head against seed 0's final checkpoint
   evolves fewer Dragapult ex (1.3 per game, against 1.7). Its damage-counter placements knock out their
   target more often than seed 0's (42% of resolvable targets, against 36%), though less often than seed 1's
   (46%).
-- **Munkidori over-attach** (the reason for PR #4) is not visibly fixed. The commit measured it as 21–25% for
-  the old model; that is not the measure used here. Here it is counted as attaching {D} Energy to Munkidori
-  while every Munkidori in play already has a {D}. By that count the final is at 14%, between the old finals
-  (12% and 15%). It hasn't been checked whether some of these attaches are meant to power Munkidori's own
-  attack.
+- **Munkidori targeting** (the reason for PR #4) is fixed. 2000 seeded games per final against `heuristic_v5`;
+  the Munkidori that received each {D} is found by comparing the board before and after the attach:
+
+  | {D} attached to Munkidori | this run | seed 0 final | seed 1 final | `heuristic_v5` |
+  |---|---|---|---|---|
+  | onto a Munkidori without {D} | 87.1% | 80.8% | 79.2% | 100% |
+  | onto one that has {D} while another has none (wrong Munkidori) | **0.1%** (3 of 2535) | 4.5% | 4.9% | 0% |
+  | onto one that has {D}, every Munkidori already has {D} (spare) | 12.7% | 14.7% | 15.9% | 0% |
+
+  Giving the energy to the wrong Munkidori, the error the slot-embedding model could make because the attach
+  option named its target only by slot, is gone. What remains is a spare {D} when every Munkidori already has
+  one. That could be a hedge against Crushing Hammer, but there is little sign of it. These turns are no rarer
+  once the opponent's three Hammers are all in its discard (29% of such turns, n=51, against 36% with Hammers
+  left). And against the heuristic it rarely pays: a Hammer took a {D} off a Munkidori after a spare was added
+  in only 2 of 2000 games. In 47% of the spares, a {R} or {P} in hand could have gone to a Dreepy, Drakloak or
+  Dragapult ex that was missing that type, so the attachment for the turn was probably worth more there. Only
+  6% of the games with a spare see a Munkidori attack later. The policy was trained against itself, not the
+  heuristic, so a hedge aimed at self-play opponents can't be ruled out.
