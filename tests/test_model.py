@@ -56,7 +56,7 @@ def reverse_bench(obs: dict) -> dict:
 
 def forward(model: M.PolicyNet, obs: dict) -> tuple[torch.Tensor, torch.Tensor]:
     with torch.no_grad():
-        logits, value, _ = model(M.to_torch(F.Flat.stack([F.encode(obs)]).padded()))
+        logits, value, _ = model(M.to_torch(F.Flat.stack([F.encode(obs, history=F.History())]).padded()))
     return logits[0], value[0]
 
 

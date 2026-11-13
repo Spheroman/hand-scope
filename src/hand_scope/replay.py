@@ -248,11 +248,18 @@ def _evaluate(model_name: str, observations: list[dict], decks: tuple[list[int],
     import torch
 
     from hand_scope.rl.agent import _model
-    from hand_scope.rl.features import Flat, encode
+    from hand_scope.rl.features import Flat, History, encode
     from hand_scope.rl.model import to_torch
 
     model = _model(model_name.removeprefix("ppo:"))
-    encs = [encode(o, (), decks[o["current"]["yourIndex"]]) for o in observations]
+    # Each seat's history is rebuilt from the observations it received, in order.
+    histories = [History(model.cfg.events), History(model.cfg.events)] if model.cfg.events else None
+    encs = []
+    for o in observations:
+        seat = o["current"]["yourIndex"]
+        if histories:
+            histories[seat].observe(o)
+        encs.append(encode(o, (), decks[seat], histories[seat] if histories else None))
     out = []
     with torch.no_grad():
         for start in range(0, len(encs), 256):

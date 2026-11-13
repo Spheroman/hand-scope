@@ -4,6 +4,10 @@ The global token's output is the hidden vector `h` (value head, belief head).
 Each option token's output is scored to a logit, so the policy is a softmax over
 exactly the legal options the engine offered.
 
+With `events` > 0 (32 for new runs), the seat's most recent public events
+(`features.History`) join the sequence as tokens after the options, so the
+encoder sees the game's history and not only the current state.
+
 `belief` selects the arm (see plan.md):
   - "none" (arm 1): no belief head.
   - "aux" (arm 2): a belief head on `h` predicts the opponent's hidden hand and
@@ -47,16 +51,20 @@ class ModelConfig:
     ff: int = 256
     pointer: bool = True
     belief: str = "none"  # none (arm 1), aux (arm 2), input (arm 3)
+    events: int = F.N_EVENTS  # public events per decision as extra tokens (0 = state only)
 
     def __post_init__(self) -> None:
         if self.belief not in BELIEF_MODES:
             raise ValueError(f"belief must be one of {BELIEF_MODES}, not {self.belief!r}")
+        if self.events < 0:
+            raise ValueError("events must be >= 0")
 
     @staticmethod
     def from_dict(d: dict) -> ModelConfig:
         """Configs saved before `pointer` existed describe the slot-embedding model; before
-        `belief`, a model without a belief head."""
-        return ModelConfig(**{"pointer": False, "belief": "none", **d})
+        `belief`, a model without a belief head; before `events`, a model that sees only the
+        current state."""
+        return ModelConfig(**{"pointer": False, "belief": "none", "events": 0, **d})
 
 
 class PolicyNet(nn.Module):
@@ -93,6 +101,14 @@ class PolicyNet(nn.Module):
         self.attack = nn.Embedding(F.N_ATTACK_BUCKETS, d, padding_idx=0)
 
         self.kind = nn.Parameter(torch.randn(3, d) * 0.02)  # global / board / option token
+        if cfg.events:
+            self.ev_in = nn.Linear(F.EVENT_DIM, d)
+            self.ev_type = nn.Embedding(F.N_EVENT_TYPES, d)
+            self.ev_side = nn.Embedding(3, d)
+            self.ev_from = nn.Embedding(F.N_AREAS, d)
+            self.ev_to = nn.Embedding(F.N_AREAS, d)
+            self.ev_age = nn.Embedding(cfg.events, d)
+            self.kind_event = nn.Parameter(torch.randn(d) * 0.02)
         layer = nn.TransformerEncoderLayer(d, cfg.heads, cfg.ff, dropout=0.0, batch_first=True, norm_first=True)
         self.encoder = nn.TransformerEncoder(layer, cfg.layers, enable_nested_tensor=False)
         self.norm = nn.LayerNorm(d)
@@ -126,13 +142,21 @@ class PolicyNet(nn.Module):
             board = board + self.slot(b["board_slot"])
             opts = opts + self.src_slot(oc[..., 3]) + self.tgt_slot(oc[..., 4])
 
-        x = torch.cat([glob[:, None], board, opts], dim=1)
-        valid = torch.cat([torch.ones_like(b["board_mask"][:, :1]), b["board_mask"], b["opt_mask"]], dim=1)
+        tokens = [glob[:, None], board, opts]
+        valid = [torch.ones_like(b["board_mask"][:, :1]), b["board_mask"], b["opt_mask"]]
+        if self.cfg.events:
+            ec = b["ev_cat"]
+            tokens.append(self.ev_in(b["ev_num"]) + self.ev_type(ec[..., 0]) + self.ev_side(ec[..., 1])
+                          + self.card(ec[..., 2]) + self.card2(ec[..., 3]) + self.ev_from(ec[..., 4])
+                          + self.ev_to(ec[..., 5]) + self.attack(ec[..., 6])
+                          + self.ev_age(ec[..., 7].clamp(max=self.cfg.events - 1)) + self.kind_event)
+            valid.append(b["ev_mask"])
+        x, valid = torch.cat(tokens, dim=1), torch.cat(valid, dim=1)
         x = self.norm(self.encoder(x, src_key_padding_mask=~valid))
 
         h = x[:, 0]
         n_board = board.shape[1]
-        opt_out = x[:, 1 + n_board:]
+        opt_out = x[:, 1 + n_board:1 + n_board + opts.shape[1]]
         if self.cfg.belief == "input":
             belief = torch.sigmoid(self.belief_head(h)).detach().to(opt_out.dtype)
             opt_out = torch.cat([opt_out, belief[:, None].expand(-1, opt_out.shape[1], -1)], -1)

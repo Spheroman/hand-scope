@@ -24,14 +24,14 @@ from hand_scope.agents import Agent
 from hand_scope.decks import DRAGAPULT_DECK
 from hand_scope.engine import Game
 from hand_scope.rl import belief as B
-from hand_scope.rl.features import Encoded, Flat, encode
+from hand_scope.rl.features import Encoded, Flat, History, encode
 from hand_scope.rl.model import PolicyNet, to_torch
 
 # Safety net against a game that never ends; scored as a draw.
 MAX_DECISIONS = 3000
 
 
-def _pending(obs: dict, picks: list[int], deck: list[int]) -> tuple[str, object]:
+def _pending(obs: dict, picks: list[int], deck: list[int], history: History | None = None) -> tuple[str, object]:
     """What a neural seat must do next: ("submit", picks) when the selection is
     complete, ("forced", option) for a single legal pick, else ("choose", enc)."""
     sel = obs["select"]
@@ -40,7 +40,7 @@ def _pending(obs: dict, picks: list[int], deck: list[int]) -> tuple[str, object]
         return "submit", picks
     if n - len(picks) == 1 and len(picks) < sel["minCount"]:
         return "forced", next(i for i in range(n) if i not in picks)
-    return "choose", encode(obs, picks, deck)
+    return "choose", encode(obs, picks, deck, history)
 
 
 @dataclass
@@ -82,6 +82,8 @@ class _Live:
     enc: Encoded | None = None
     decisions: int = 0
     trajs: dict[int, Trajectory] = field(default_factory=dict)
+    histories: dict[int, History] = field(default_factory=dict)  # neural seats whose model reads events
+    observed: dict[int, int] = field(default_factory=dict)  # seat -> last decision fed to its history
 
     def advance(self) -> None:
         """Play until a neural seat needs the network, or the game ends."""
@@ -92,7 +94,11 @@ class _Live:
                 g.select(seat.agent(g.obs))
                 self.decisions += 1
                 continue
-            kind, what = _pending(g.obs, self.picks, self.decks[g.to_move])
+            hist = self.histories.get(g.to_move)
+            if hist is not None and self.observed.get(g.to_move) != self.decisions:
+                hist.observe(g.obs)  # once per observation, not per pick
+                self.observed[g.to_move] = self.decisions
+            kind, what = _pending(g.obs, self.picks, self.decks[g.to_move], hist)
             if kind == "submit":
                 g.select(list(what))
                 self.picks = []
@@ -142,6 +148,8 @@ def play_games(
         for s, seat in enumerate(spec.seats):
             if isinstance(seat, Neural) and seat.record:
                 lv.trajs[s] = Trajectory()
+            if isinstance(seat, Neural) and models[seat.key].cfg.events:
+                lv.histories[s] = History(models[seat.key].cfg.events)
         lv.advance()
         live.append(lv)
 
@@ -204,14 +212,17 @@ def _label(lv: _Live) -> None:
 def policy_agent(model: PolicyNet, deck: list[int] = DRAGAPULT_DECK, greedy: bool = True, seed: int | None = None) -> Agent:
     """Kaggle-signature agent around a network (one forward per pick, batch of 1)."""
     gen = torch.Generator().manual_seed(seed or 0)
+    history = History(model.cfg.events) if model.cfg.events else None
 
     @torch.no_grad()
     def act(obs: dict) -> list[int]:
         if obs["select"] is None:
             return deck
+        if history is not None:
+            history.observe(obs)
         picks: list[int] = []
         while True:
-            kind, what = _pending(obs, picks, deck)
+            kind, what = _pending(obs, picks, deck, history)
             if kind == "submit":
                 return list(what)
             if kind == "forced":

@@ -80,9 +80,11 @@ def test_rollouts_carry_labels_from_the_right_decision():
 def _batch():
     encs = []
     agents = [random_agent(seed=0), random_agent(seed=1)]
+    hist = [F.History(), F.History()]
     with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
         while not g.done and len(encs) < 64:
-            encs.append(F.encode(g.obs))
+            hist[g.to_move].observe(g.obs)
+            encs.append(F.encode(g.obs, history=hist[g.to_move]))
             g.select(agents[g.to_move](g.obs))
     return F.Flat.stack(encs)
 
