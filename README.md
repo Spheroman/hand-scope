@@ -149,6 +149,14 @@ This is arm 1 of the plan (no belief module):
   logit; the global token's output `h` feeds the value head (tanh, predicts
   the final result) and is where the belief head will attach. Public
   information only.
+- **Event history** (`--events 32`, the default for new runs). The last 32
+  public events, as the seat received them in its observations' `logs`, join
+  the sequence as tokens. Each token gives the event type, whose it is, the
+  card(s), the from- and to-zone, the attack, and its age. The engine already
+  strips card ids from what the seat may not see, such as the opponent's draws
+  and face-down moves. What it does reveal (searches, discard retrievals,
+  plays) is the history that a card counter or a belief head can use.
+  Checkpoints from before this load with `events=0`.
 - **Positions don't matter** (`--pointer`, the default for new runs). Board
   tokens know only whose Pokémon it is and whether it is active, and options
   ignore positions (hand, deck or bench index, place in the option list). An
