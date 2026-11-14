@@ -1,0 +1,45 @@
+{
+  "run": "runs/arm3-s1",
+  "seed": 1,
+  "iterations": 2000,
+  "workers": 24,
+  "games_per_worker": 16,
+  "snapshot_every": 10,
+  "eval_every": 10,
+  "eval_games": 200,
+  "eval_opponents": [
+    "random",
+    "heuristic_v5"
+  ],
+  "self_play": 0.0,
+  "overlap": true,
+  "pfsp_power": 2.0,
+  "pool_ema": 0.02,
+  "device": "cuda",
+  "model": {
+    "d": 128,
+    "layers": 3,
+    "heads": 4,
+    "ff": 256,
+    "pointer": true,
+    "belief": "net",
+    "events": 0,
+    "belief_d": 64,
+    "belief_layers": 2,
+    "belief_events": 32
+  },
+  "ppo": {
+    "gamma": 0.995,
+    "lam": 0.95,
+    "lr": 0.0003,
+    "epochs": 2,
+    "minibatch": 4096,
+    "clip": 0.2,
+    "vf_coef": 0.5,
+    "ent_coef": 0.01,
+    "max_grad_norm": 0.5,
+    "target_kl": 0.03,
+    "belief_coef": 1.0,
+    "amp": false
+  }
+}
