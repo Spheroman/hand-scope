@@ -101,7 +101,7 @@ class Encoded:
     ev_num: np.ndarray | None = None   # [N, EVENT_DIM] float32, oldest first (with a History)
     ev_cat: np.ndarray | None = None   # [N, EVENT_CAT] int16
     ev_mask: np.ndarray | None = None  # [N] bool, valid rows first
-    counter: np.ndarray | None = None  # [N_BELIEF] float32 card-counter estimate (counter-input model)
+    belief_input: np.ndarray | None = None  # [N_BELIEF] float32 fed to the policy net: card counter (arm 4) or oracle (arm 5)
 
 
 class History:
@@ -363,7 +363,7 @@ class Flat:
     ev_num: np.ndarray | None = None   # [T, N, EVENT_DIM] (decisions encoded with a History)
     ev_cat: np.ndarray | None = None   # [T, N, EVENT_CAT] int16
     ev_mask: np.ndarray | None = None  # [T, N]
-    counter: np.ndarray | None = None  # [T, N_BELIEF]
+    belief_input: np.ndarray | None = None  # [T, N_BELIEF]
 
     def __len__(self) -> int:
         return len(self.opt_len)
@@ -382,7 +382,7 @@ class Flat:
             np.concatenate([e.opt_num for e in encs]),
             np.concatenate([e.opt_cat for e in encs]),
             *_stack_events([(e.ev_num, e.ev_cat, e.ev_mask) for e in encs], np.stack),
-            None if any(e.counter is None for e in encs) else np.stack([e.counter for e in encs]),
+            None if any(e.belief_input is None for e in encs) else np.stack([e.belief_input for e in encs]),
         )
 
     @staticmethod
@@ -396,7 +396,7 @@ class Flat:
             np.concatenate([p.opt_num for p in parts]),
             np.concatenate([p.opt_cat for p in parts]),
             *_stack_events([(p.ev_num, p.ev_cat, p.ev_mask) for p in parts], np.concatenate),
-            None if any(p.counter is None for p in parts) else np.concatenate([p.counter for p in parts]),
+            None if any(p.belief_input is None for p in parts) else np.concatenate([p.belief_input for p in parts]),
         )
 
     def padded(self, idx: np.ndarray | None = None) -> dict[str, np.ndarray]:
@@ -430,8 +430,8 @@ class Flat:
             width = max(int(self.ev_mask[idx].sum(1).max()), 1)
             events = {"ev_num": self.ev_num[idx, :width], "ev_cat": self.ev_cat[idx, :width].astype(np.int64),
                       "ev_mask": self.ev_mask[idx, :width]}
-        if self.counter is not None:
-            events["counter"] = self.counter[idx]
+        if self.belief_input is not None:
+            events["belief_input"] = self.belief_input[idx]
         return {
             **events,
             "glob_num": self.glob_num[idx],

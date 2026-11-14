@@ -167,6 +167,13 @@ class Game:
         self._refresh()
         return self.obs
 
+    def current_frame(self) -> dict:
+        """The full-information frame of the decision now pending (the last frame of
+        `replay()`), without parsing the whole history."""
+        s = self.engine.VisualizeData(self._ptr).decode()
+        frame, _ = json.JSONDecoder().raw_decode(s, s.rfind('{"select"'))
+        return frame
+
     def replay(self) -> list[dict]:
         """Full-information frames for the visualizer / ground-truth labels."""
         return json.loads(self.engine.VisualizeData(self._ptr))
