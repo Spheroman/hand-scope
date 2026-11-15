@@ -37,11 +37,11 @@ import numpy as np
 import torch
 
 from hand_scope.decks import DRAGAPULT_DECK
-from hand_scope.engine import Game, Search
+from hand_scope.engine import Game, Info, Search, supports_native
 from hand_scope.rl import belief as B
 from hand_scope.rl.features import Encoded, Flat, encode
 from hand_scope.rl.model import PolicyNet, to_torch
-from hand_scope.rl.play import SeatView, _pending
+from hand_scope.rl.play import SeatView, _pending, search_pending
 
 SEL_MAIN = 0
 SEL_YES_NO, CTX_COIN = 9, 46  # a coin flip, when the search runs with manual coins (option 0: heads)
@@ -250,10 +250,12 @@ class _Rollout:
     world: int
     option: int
     sid: int = 0
-    obs: dict = field(default_factory=dict)
+    obs: dict = field(default_factory=dict)  # the state's observation (JSON search)
+    info: Info | None = None                 # its scalars (native search: no JSON)
     picks: list[int] = field(default_factory=list)
     col: int = 0                   # the option's column in the score matrix
     coin: int = 0                  # coin flips answered so far (common coins)
+    stream: int = 0                # its random stream's state (common random numbers)
     steps: int = 0                 # selections played after the option
     state: str = "pick"            # pick (needs decisions) / leaf (needs the value head) / done
     enc: Encoded | None = None     # the pending network pick
@@ -270,8 +272,10 @@ class SearchAgent:
     picks into one forward per padded option width (the default on CPU, see `_Net`).
 
     Against the luck of picking the best of several noisy means:
-      coins  common random coins: the search flips no coins of its own; each world gets one coin
-             sequence that every option's rollout answers its flips from, in order
+      coins  common random numbers: every option's rollout in a world sees the same random draws,
+             in order. On a native build each rollout takes all its draws (shuffles, coins,
+             random picks) from its own copy of the world's stream; otherwise the coins only:
+             the search flips none of its own and each world's sequence answers the flips
       top    search only the policy's `top` best options
       gate   keep the policy's move unless the best searched option beats it by more than `gate`
              standard errors of the paired (same-world) difference
@@ -280,7 +284,8 @@ class SearchAgent:
     def __init__(self, model: PolicyNet, mode: str = "uniform", k: int = 4, seed: int = 0,
                  belief_model: PolicyNet | None = None, deck: list[int] = DRAGAPULT_DECK,
                  device: torch.device | str = "cpu", bucket: bool | None = None,
-                 coins: bool = False, top: int | None = None, gate: float | None = None):
+                 coins: bool = False, top: int | None = None, gate: float | None = None,
+                 native: bool | None = None):
         self.coins, self.top, self.gate = coins, top, gate
         self.coin_rng = random.Random(seed + 7_919)  # separate, so the worlds dealt don't change
         self._seqs: list[list[bool]] = []
@@ -296,6 +301,9 @@ class SearchAgent:
         self.belief_model = belief_model
         self.belief_view = SeatView(belief_model) if belief_model is not None else None
         self.search = Search()
+        # Rollouts on engine-side encodings (no observation JSON) when the build has them.
+        self.native = supports_native(self.search.engine) if native is None else native
+        self.streams = coins and self.native and hasattr(self.search.engine, "HsStreamSet")
         self.searched = self.decisions = self.failed = 0
         self.rollout_steps = 0
 
@@ -384,8 +392,10 @@ class SearchAgent:
         """[worlds, options] rollout scores, every rollout in lockstep. `n`: the options to
         search (a list of option indices, or a count for all of them)."""
         opts = list(range(n)) if isinstance(n, int) else list(n)
-        if self.coins:
+        manual = self.coins and not self.streams
+        if manual:
             self._seqs = [[self.coin_rng.random() < 0.5 for _ in range(256)] for _ in worlds]
+        seeds = [self.coin_rng.getrandbits(64) for _ in worlds] if self.streams else None
         facts = self.net.m.cfg.belief == "oracle_value"
         vecs = None
         if facts:
@@ -394,10 +404,13 @@ class SearchAgent:
         for wi, w in enumerate(worlds):
             if facts:
                 self.net.vec = vecs[wi]  # as the sequential search leaves it
-            sid0, _ = self.search.begin(g.search_input, **w, manual_coin=self.coins)
+            if self.native:
+                sid0 = self.search.begin_id(g.search_input, **w, manual_coin=manual)
+            else:
+                sid0, _ = self.search.begin(g.search_input, **w, manual_coin=manual)
             for col, c in enumerate(opts):
-                r = _Rollout(wi, c, col=col)
-                self._arrive(r, *self.search.step(sid0, [c]))
+                r = _Rollout(wi, c, col=col, stream=seeds[wi] if seeds else 0)
+                self._step_into(r, sid0, [c])
                 self._check(r, me, turn)
                 rolls.append(r)
         for r in rolls:
@@ -416,9 +429,10 @@ class SearchAgent:
                 self._advance(r, me, turn)
         leaves = [r for r in rolls if r.state == "leaf"]
         if leaves:
-            vals = self.net.values([self.net.leaf(r.obs) for r in leaves], self._rows(vecs, leaves))
+            encs = [self.search.encode(r.sid, (), self.deck) if self.native else self.net.leaf(r.obs) for r in leaves]
+            vals = self.net.values(encs, self._rows(vecs, leaves))
             for r, v in zip(leaves, vals):
-                r.score = v if r.obs["current"]["yourIndex"] == me else -v
+                r.score = v if self._state(r)[2] == me else -v
         self.search.clear()
         scores = np.zeros((len(worlds), len(opts)))
         for r in rolls:
@@ -429,25 +443,44 @@ class SearchAgent:
     def _rows(vecs, rolls):
         return None if vecs is None else np.stack([vecs[r.world] for r in rolls])
 
-    @staticmethod
-    def _arrive(r: _Rollout, sid: int, obs: dict) -> None:
-        r.sid, r.obs, r.picks = sid, obs, []
+    def _step_into(self, r: _Rollout, sid: int, choice: list[int]) -> None:
+        """Play `choice` from search state `sid` and make the result the rollout's state."""
+        if self.streams:
+            r.sid, r.stream = self.search.step_stream(sid, choice, r.stream)
+            r.info = Info.from_buffer_copy(self.search.last)
+        elif self.native:
+            r.sid = self.search.step_id(sid, choice)
+            r.info = Info.from_buffer_copy(self.search.last)
+        else:
+            r.sid, r.obs = self.search.step(sid, choice)
+        r.picks = []
 
-    @staticmethod
-    def _check(r: _Rollout, me: int, turn: int) -> None:
+    def _state(self, r: _Rollout) -> tuple[int, int, int]:
+        """(result, turn, player to act) of a rollout's state."""
+        if self.native:
+            return r.info.result, r.info.turn, r.info.your_index
+        cur = r.obs["current"]
+        return cur["result"], cur["turn"], cur["yourIndex"]
+
+    def _coin(self, r: _Rollout) -> bool:
+        if self.native:
+            return r.info.select_type == SEL_YES_NO and r.info.select_context == CTX_COIN
+        return _is_coin(r.obs)
+
+    def _check(self, r: _Rollout, me: int, turn: int) -> None:
         """Stop a rollout that has reached its end (the rule of `_ReferenceSearchAgent._rollout`):
         the selection cap (scored as it stands), a finished game, or the agent's next turn."""
-        cur = r.obs["current"]
+        result, t, you = self._state(r)
         if r.steps >= MAX_ROLLOUT:
             r.state = "leaf"
-        elif cur["result"] >= 0:
+        elif result >= 0:
             r.state = "done"
-            r.score = 0.0 if cur["result"] == 2 else (1.0 if cur["result"] == me else -1.0)
-        elif cur["turn"] >= turn + 2 and cur["yourIndex"] == me:
+            r.score = 0.0 if result == 2 else (1.0 if result == me else -1.0)
+        elif t >= turn + 2 and you == me:
             r.state = "leaf"
 
     def _submit(self, r: _Rollout, choice: list[int], me: int, turn: int) -> None:
-        self._arrive(r, *self.search.step(r.sid, choice))
+        self._step_into(r, r.sid, choice)
         r.steps += 1
         self.rollout_steps += 1
         self._check(r, me, turn)
@@ -455,14 +488,17 @@ class SearchAgent:
     def _advance(self, r: _Rollout, me: int, turn: int) -> None:
         """Play a rollout's selections until it needs the network or stops."""
         while r.state == "pick" and r.enc is None:
-            if self.coins and not r.picks and _is_coin(r.obs):
+            if self.coins and not self.streams and not r.picks and self._coin(r):
                 seq = self._seqs[r.world]
                 heads = seq[r.coin % len(seq)]
                 r.coin += 1
                 self.coin_flips += 1
                 self._submit(r, [0 if heads else 1], me, turn)
                 continue
-            kind, what = self.net.pending(r.obs, r.picks)
+            if self.native:
+                kind, what = search_pending(self.search, r.sid, r.picks, self.deck, info=r.info)
+            else:
+                kind, what = self.net.pending(r.obs, r.picks)
             if kind == "submit":
                 self._submit(r, list(what), me, turn)
             elif kind == "forced":

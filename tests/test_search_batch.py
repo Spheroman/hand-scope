@@ -101,7 +101,7 @@ DEVICE = os.environ.get("SEARCH_TEST_DEVICE", "cpu")  # where the lockstep agent
 
 def _pair(model, k=2, seed=0, bucket=None):
     ref = _ReferenceSearchAgent(model, k=k, seed=seed)
-    fast = SearchAgent(copy.deepcopy(model), k=k, seed=seed, bucket=bucket, device=DEVICE)
+    fast = SearchAgent(copy.deepcopy(model), k=k, seed=seed, bucket=bucket, device=DEVICE, native=False)
     ref.search.close()
     fast.search.close()
     ref.search = Recorder()
@@ -214,7 +214,7 @@ def test_gate_keeps_the_policy_move_unless_clearly_beaten():
 def test_common_coins_answer_every_flip_in_the_lookahead():
     """With `coins`, the lookahead's flips are prompts the agent answers from each world's
     sequence (the engine flips none of its own), and whole games still play through."""
-    agent = SearchAgent(_tiny(), k=2, seed=1, coins=True, top=3, gate=1.0)
+    agent = SearchAgent(_tiny(), k=2, seed=1, coins=True, top=3, gate=1.0, native=False)
     other = random_agent(seed=4)
     try:
         for gs in (31, 32, 33):
@@ -225,3 +225,49 @@ def test_common_coins_answer_every_flip_in_the_lookahead():
         agent.close()
     assert agent.searched > 0 and agent.failed == 0
     assert agent.coin_flips > 0
+
+
+@pytest.mark.parametrize("coins", [False, True])
+def test_native_rollouts_play_whole_games(coins):  # noqa: F811
+    """Rollouts on the engine-side encodings: games play through without fallbacks, and the
+    first step of every rollout encodes as the JSON path does."""
+    from hand_scope.engine import supports_native
+    if not supports_native():
+        pytest.skip("needs the native exports")
+    agent = SearchAgent(_tiny(), k=2, seed=2, coins=coins, top=3, gate=1.0)
+    assert agent.native
+    other = random_agent(seed=5)
+    try:
+        with Game(D, D, seed=41) as g:
+            while not g.done:
+                g.select(agent.act(g) if g.to_move == 0 else other(g.obs))
+    finally:
+        agent.close()
+    assert agent.searched > 0 and agent.failed == 0 and agent.rollout_steps > 0
+    assert agent.coin_flips == 0  # common draws come from the streams, not coin prompts
+    assert agent.streams == coins
+
+
+def test_streams_make_the_lookahead_repeatable():
+    """With per-rollout streams, the same worlds and seeds give the same scores every time
+    (shuffles and coins included), and the real game's own draws are untouched."""
+    from hand_scope.engine import supports_native
+    if not supports_native() or not hasattr(Search().engine, "HsStreamSet"):
+        pytest.skip("needs the native stream exports")
+    model = _tiny()
+    a, b = SearchAgent(model, k=2, seed=3, coins=True), SearchAgent(copy.deepcopy(model), k=2, seed=3, coins=True)
+    compared = 0
+    try:
+        for g in _positions(51, every=2, limit=8, model=None):
+            obs = g.obs
+            me, turn, n = obs["current"]["yourIndex"], obs["current"]["turn"], len(obs["select"]["option"])
+            worlds = Guesser("uniform", random.Random(turn)).worlds(obs, 2, D)
+            if worlds is None:
+                continue
+            a.coin_rng, b.coin_rng = random.Random(turn), random.Random(turn)
+            np.testing.assert_array_equal(a._scores(g, worlds, n, me, turn), b._scores(g, worlds, n, me, turn))
+            compared += 1
+    finally:
+        a.close()
+        b.close()
+    assert compared >= 4

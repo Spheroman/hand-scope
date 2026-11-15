@@ -151,6 +151,13 @@ def _native_signatures(l: ctypes.CDLL) -> None:
     l.HsSearchBeginNative.argtypes = [P, ctypes.c_char_p, I, IntP, IntP, IntP, IntP, IntP, IntP, I, InfoP]
     l.HsSearchStepNative.restype = LL
     l.HsSearchStepNative.argtypes = [P, LL, IntP, I, InfoP]
+    if hasattr(l, "HsStreamSet"):
+        l.HsStreamSet.restype = None
+        l.HsStreamSet.argtypes = [ctypes.c_uint64]
+        l.HsStreamTake.restype = ctypes.c_uint64
+        l.HsStreamTake.argtypes = []
+        l.HsSearchDeviceRand.restype = None
+        l.HsSearchDeviceRand.argtypes = [P, I]
 
 
 class EngineError(RuntimeError):
@@ -378,6 +385,7 @@ class Search:
         self._ptr = self.engine.AgentStart()
         self.native = supports_native(self.engine)
         self.last = Info()  # the scalars of the state the last begin_id / step_id made
+        self._streamed = False
         self._log_start: dict[int, int] = {}
 
     def _result(self, raw: bytes) -> tuple[int, dict]:
@@ -415,6 +423,20 @@ class Search:
             raise EngineError(f"search error {-sid}")
         self._log_start[sid] = self.last.log_start
         return sid
+
+    def step_stream(self, search_id: int, choice: list[int], stream: int) -> tuple[int, int]:
+        """`step_id` with the step's random draws (shuffles, coins, random picks) taken from
+        `stream`, a 64-bit stream state: returns the new id and the state the draws left."""
+        e = self.engine
+        if not self._streamed:  # the context's draws go through the stream from now on
+            e.HsSearchDeviceRand(self._ptr, 1)
+            self._streamed = True
+        e.HsStreamSet(stream)
+        try:
+            sid = self.step_id(search_id, choice)
+        finally:
+            stream = e.HsStreamTake()
+        return sid, stream
 
     def info(self, search_id: int) -> Info:
         out = Info()
