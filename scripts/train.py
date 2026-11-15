@@ -1,7 +1,8 @@
-"""Train the PPO self-play agent (arm 1).
+"""Train the PPO self-play agent (arm 1; arm 2 with --belief aux, arm 3 with --belief input).
 
     export CABT_LIB=$PWD/build/libcg.dylib     # seeded games (recommended)
     uv run python scripts/train.py --run runs/arm1-s0 --seed 0
+    uv run python scripts/train.py --run runs/arm2-s0 --seed 0 --belief aux --belief-coef 0.3
     uv run python scripts/train.py --run runs/arm1-s0 --resume --iterations 1000
 
 Progress goes to the console and to <run>/metrics.jsonl; pool snapshots to

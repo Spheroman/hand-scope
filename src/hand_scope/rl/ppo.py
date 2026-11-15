@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from hand_scope.rl.features import Flat
+from hand_scope.rl import model as M
 from hand_scope.rl.model import PolicyNet, to_torch
 
 
@@ -23,6 +24,7 @@ class PPOConfig:
     ent_coef: float = 0.01
     max_grad_norm: float = 0.5
     target_kl: float = 0.03  # stop the epoch loop early past this
+    belief_coef: float = 0.3  # weight of the belief head's BCE (models with a belief head only)
     amp: bool = True  # bf16 autocast on MPS / CUDA
 
 
@@ -43,10 +45,16 @@ def gae(rewards: np.ndarray, values: np.ndarray, dones: np.ndarray, gamma: float
 
 def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.ndarray, old_logps: np.ndarray,
            advantages: np.ndarray, returns: np.ndarray, cfg: PPOConfig, device: torch.device,
-           rng: np.random.Generator) -> dict[str, float]:
+           rng: np.random.Generator, belief: np.ndarray | None = None) -> dict[str, float]:
+    """One PPO update. With `belief` ([n, N_BELIEF] labels) and a model with a belief head,
+    the loss adds `belief_coef` times the head's binary cross-entropy. `belief_loss` is
+    averaged over the first epoch only, where each minibatch is scored before the model
+    has trained on it."""
+    train_belief = belief is not None and model.cfg.belief in M.BELIEF_LEARNED
     model.train()
     n = len(actions)
     stats: dict[str, list[float]] = {k: [] for k in ("policy_loss", "value_loss", "entropy", "approx_kl", "clip_frac")}
+    belief_first_epoch: list[float] = []
     epochs_run = skipped = 0
     amp = cfg.amp and device.type in ("mps", "cuda")
     for _ in range(cfg.epochs):
@@ -67,7 +75,8 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
             adv = (adv - adv.mean()) / (adv.std() + 1e-8)
 
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
-                logits, value, _ = model(b)
+                logits, value, h = model(b)
+                belief_logits = model.belief_logits(h) if train_belief else None
             logp_all = torch.log_softmax(logits, -1)
             logp = logp_all.gather(1, act[:, None]).squeeze(-1)
             p = logp_all.exp()
@@ -77,6 +86,10 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
             pg = -torch.min(ratio * adv, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * adv).mean()
             vf = 0.5 * (value - ret).pow(2).mean()
             loss = pg + cfg.vf_coef * vf - cfg.ent_coef * entropy
+            if train_belief:
+                target = torch.from_numpy(belief[idx]).to(device).float()
+                bl = torch.nn.functional.binary_cross_entropy_with_logits(belief_logits.float(), target)
+                loss = loss + cfg.belief_coef * bl
             if not torch.isfinite(loss):
                 # Never let one bad minibatch poison the weights; count it instead.
                 skipped += 1
@@ -95,6 +108,8 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
             stats["entropy"].append(entropy.item())
             stats["approx_kl"].append(kl)
             stats["clip_frac"].append(((ratio - 1).abs() > cfg.clip).float().mean().item())
+            if train_belief and epochs_run == 1:
+                belief_first_epoch.append(bl.item())
         if cfg.target_kl and kls and np.mean(kls) > cfg.target_kl:
             break
     model.eval()
@@ -109,6 +124,8 @@ def update(model: PolicyNet, opt: torch.optim.Optimizer, obs: Flat, actions: np.
     out["gpu_mem_gib"] = out_mem
     out["epochs"] = epochs_run
     out["skipped_minibatches"] = skipped  # non-finite loss; should stay 0
+    if train_belief:
+        out["belief_loss"] = float(np.mean(belief_first_epoch)) if belief_first_epoch else None
     # Value targets minus the rollout's value predictions are the advantages.
     var = np.var(returns)
     out["explained_var"] = float(1 - np.var(advantages) / var) if var > 0 else 0.0

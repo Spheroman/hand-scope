@@ -4,6 +4,18 @@ A selection asks for between `minCount` and `maxCount` options. The policy
 picks one option per forward pass; once `minCount` picks are in, a STOP choice
 is offered as well. Picks with only one legal choice are made without the
 network and are not recorded.
+
+With `labels`, each recorded decision also gets belief targets for the belief
+head (`rl/belief.py`): after the game, the engine's full-information replay is
+read, and the frame of each recorded decision gives the opponent's hidden hand
+and prizes at that moment. Each recorded decision also gets the card counter's
+estimates of them, from the live observation: without memory, and with the
+cards the seat's public log shows going into the opponent's hand
+(`belief.HandTracker`).
+
+`SeatView` is everything a network seat remembers between observations: its
+event history (when the model reads events) and its hand tracker (for the
+counter-input model, arm 4, and for the logged counter estimates).
 """
 
 from __future__ import annotations
@@ -18,14 +30,15 @@ import torch
 from hand_scope.agents import Agent
 from hand_scope.decks import DRAGAPULT_DECK
 from hand_scope.engine import Game
-from hand_scope.rl.features import Encoded, Flat, encode
+from hand_scope.rl import belief as B
+from hand_scope.rl.features import Encoded, Flat, History, encode
 from hand_scope.rl.model import PolicyNet, to_torch
 
 # Safety net against a game that never ends; scored as a draw.
 MAX_DECISIONS = 3000
 
 
-def _pending(obs: dict, picks: list[int], deck: list[int]) -> tuple[str, object]:
+def _pending(obs: dict, picks: list[int], deck: list[int], history: History | None = None) -> tuple[str, object]:
     """What a neural seat must do next: ("submit", picks) when the selection is
     complete, ("forced", option) for a single legal pick, else ("choose", enc)."""
     sel = obs["select"]
@@ -34,7 +47,36 @@ def _pending(obs: dict, picks: list[int], deck: list[int]) -> tuple[str, object]
         return "submit", picks
     if n - len(picks) == 1 and len(picks) < sel["minCount"]:
         return "forced", next(i for i in range(n) if i not in picks)
-    return "choose", encode(obs, picks, deck)
+    return "choose", encode(obs, picks, deck, history)
+
+
+class SeatView:
+    """Per-seat memory for a network seat: fed once per observation, then used to encode
+    each pick of that observation."""
+
+    def __init__(self, model: PolicyNet, tracker: bool = False):
+        n = model.history_len
+        self.history = History(n) if n else None
+        self.counter = model.cfg.belief == "counter"
+        self.tracker = B.HandTracker() if (tracker or self.counter) else None
+
+    def observe(self, obs: dict) -> None:
+        if self.history is not None:
+            self.history.observe(obs)
+        if self.tracker is not None:
+            self.tracker.observe(obs)
+
+    def pending(self, obs: dict, picks: list[int], deck: list[int], opp_deck: list[int]) -> tuple[str, object]:
+        kind, what = _pending(obs, picks, deck, self.history)
+        if kind == "choose" and self.counter:
+            what.counter = B.counter_prior(obs, obs["current"]["yourIndex"], opp_deck, known=self.tracker.vector())
+        return kind, what
+
+    def priors(self, obs: dict, opp_deck: list[int]) -> tuple[np.ndarray, np.ndarray]:
+        """The card counter's estimates for this observation: without and with memory."""
+        seat = obs["current"]["yourIndex"]
+        return (B.counter_prior(obs, seat, opp_deck),
+                B.counter_prior(obs, seat, opp_deck, known=self.tracker.vector()))
 
 
 @dataclass
@@ -61,7 +103,12 @@ class Trajectory:
     actions: list[int] = field(default_factory=list)
     logps: list[float] = field(default_factory=list)
     values: list[float] = field(default_factory=list)
+    frames: list[int] = field(default_factory=list)  # engine decision (replay frame) of each step
+    priors: list[tuple[np.ndarray, np.ndarray]] = field(default_factory=list)  # counter estimates (with `labels`)
     reward: float = 0.0
+    belief: np.ndarray | None = None        # [T, N_BELIEF] uint8 labels (with `labels`)
+    belief_prior: np.ndarray | None = None  # [T, N_BELIEF] float32 card counter, no memory
+    belief_prior_hist: np.ndarray | None = None  # [T, N_BELIEF] float32 card counter with HandTracker
 
 
 @dataclass
@@ -73,6 +120,8 @@ class _Live:
     enc: Encoded | None = None
     decisions: int = 0
     trajs: dict[int, Trajectory] = field(default_factory=dict)
+    views: dict[int, SeatView] = field(default_factory=dict)  # neural seats
+    observed: dict[int, int] = field(default_factory=dict)  # seat -> last decision fed to its view
 
     def advance(self) -> None:
         """Play until a neural seat needs the network, or the game ends."""
@@ -83,7 +132,11 @@ class _Live:
                 g.select(seat.agent(g.obs))
                 self.decisions += 1
                 continue
-            kind, what = _pending(g.obs, self.picks, self.decks[g.to_move])
+            view = self.views[g.to_move]
+            if self.observed.get(g.to_move) != self.decisions:  # once per observation, not per pick
+                view.observe(g.obs)
+                self.observed[g.to_move] = self.decisions
+            kind, what = view.pending(g.obs, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move])
             if kind == "submit":
                 g.select(list(what))
                 self.picks = []
@@ -121,16 +174,20 @@ def play_games(
     models: dict[Hashable, PolicyNet],
     greedy: bool | Callable[[Hashable], bool] = False,
     generator: torch.Generator | None = None,
+    labels: bool = False,
 ) -> list[GameResult]:
     """Play all games concurrently; every network forward covers all games
-    currently waiting on that network."""
+    currently waiting on that network. With `labels`, recorded trajectories get
+    belief targets (see the module docstring)."""
     is_greedy = greedy if callable(greedy) else (lambda _k: greedy)
     live = []
     for spec in specs:
         lv = _Live(Game(*spec.decks, seed=spec.seed), spec.seats, spec.decks)
         for s, seat in enumerate(spec.seats):
-            if isinstance(seat, Neural) and seat.record:
-                lv.trajs[s] = Trajectory()
+            if isinstance(seat, Neural):
+                if seat.record:
+                    lv.trajs[s] = Trajectory()
+                lv.views[s] = SeatView(models[seat.key], tracker=labels and seat.record)
         lv.advance()
         live.append(lv)
 
@@ -155,6 +212,9 @@ def play_games(
                     tr.actions.append(a)
                     tr.logps.append(lp)
                     tr.values.append(v)
+                    tr.frames.append(lv.decisions)
+                    if labels:
+                        tr.priors.append(lv.views[seat].priors(lv.game.obs, lv.decks[1 - seat]))
                 choice = enc.choices[a]
                 if choice < 0:  # STOP
                     lv.game.select(lv.picks)
@@ -170,23 +230,39 @@ def play_games(
         result = lv.game.result if lv.game.done else 2
         for s, tr in lv.trajs.items():
             tr.reward = 0.0 if result == 2 else (1.0 if result == s else -1.0)
+        if labels and any(tr.encs for tr in lv.trajs.values()):
+            _label(lv)
         deck_counts = tuple(p["deckCount"] for p in lv.game.obs["current"]["players"])
         out.append(GameResult(result, lv.trajs, lv.decisions, deck_counts))
         lv.game.close()
     return out
 
 
+def _label(lv: _Live) -> None:
+    frames = lv.game.replay()
+    for s, tr in lv.trajs.items():
+        if not tr.encs:
+            continue
+        rows = [frames[k] for k in tr.frames]
+        assert all(f["current"]["yourIndex"] == s for f in rows), "replay frames out of step with decisions"
+        tr.belief = np.stack([B.labels(f, s) for f in rows])
+        tr.belief_prior = np.stack([p for p, _ in tr.priors])
+        tr.belief_prior_hist = np.stack([q for _, q in tr.priors])
+
+
 def policy_agent(model: PolicyNet, deck: list[int] = DRAGAPULT_DECK, greedy: bool = True, seed: int | None = None) -> Agent:
     """Kaggle-signature agent around a network (one forward per pick, batch of 1)."""
     gen = torch.Generator().manual_seed(seed or 0)
+    view = SeatView(model)
 
     @torch.no_grad()
     def act(obs: dict) -> list[int]:
         if obs["select"] is None:
             return deck
+        view.observe(obs)
         picks: list[int] = []
         while True:
-            kind, what = _pending(obs, picks, deck)
+            kind, what = view.pending(obs, picks, deck, deck)  # the mirror match: same list both sides
             if kind == "submit":
                 return list(what)
             if kind == "forced":
@@ -219,7 +295,11 @@ def trajectories_to_arrays(trajs: list[Trajectory]) -> dict[str, np.ndarray | Fl
         rewards.append(r)
         dones.append(d)
     cat = lambda xs, dt: np.concatenate(xs).astype(dt) if xs else np.zeros(0, dt)
+    labelled = bool(trajs) and all(t.belief is not None for t in trajs)
     return {
+        "belief": np.concatenate([t.belief for t in trajs]) if labelled else None,
+        "belief_prior": np.concatenate([t.belief_prior for t in trajs]) if labelled else None,
+        "belief_prior_hist": np.concatenate([t.belief_prior_hist for t in trajs]) if labelled else None,
         "obs": Flat.stack(encs) if encs else None,
         "actions": cat([t.actions for t in trajs], np.int64),
         "logps": cat([t.logps for t in trajs], np.float32),

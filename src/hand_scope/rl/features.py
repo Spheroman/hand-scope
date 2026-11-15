@@ -9,6 +9,12 @@ One decision is encoded as
 
 Public information only: the opponent's hand, prizes and deck never enter.
 
+With a `History`, the decision also carries the seat's most recent public
+events (`History.n`, 32 for new models): the engine's log entries as that seat
+received them, one row each (event type, whose, card, second card, from- and
+to-zone, attack, and age). The engine already hides what the seat may not see:
+the opponent's draws and other face-down moves arrive without a card id.
+
 Multi-pick selections (`maxCount > 1`) are decided one pick at a time; `picks`
 holds the option indices already taken, which are removed from the choices and
 flagged in the global vector.
@@ -16,6 +22,7 @@ flagged in the global vector.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -63,6 +70,15 @@ OPTION_POSITION_COLS = (0, 1, 6)
 OPTION_CAT = 7
 
 
+# Event rows (History). Log entry types run 0..22 in this engine.
+N_EVENT_TYPES = 32
+N_EVENTS = 32  # events per decision for new models
+EVENT_DIM = 3  # value (HP change / 100), coin (+1 heads / -1 tails), puts damage counters
+# ev_cat: type, side (1 own / 2 opponent), card, second card (target / benched), from area, to area,
+# attack bucket, age (0 = most recent)
+EVENT_CAT = 8
+
+
 def card_index(cid: int | None) -> int:
     if cid is None:
         return 0
@@ -82,6 +98,58 @@ class Encoded:
     opt_num: np.ndarray    # [n, OPTION_DIM] float32
     opt_cat: np.ndarray    # [n, OPTION_CAT] int64
     choices: list[int]
+    ev_num: np.ndarray | None = None   # [N, EVENT_DIM] float32, oldest first (with a History)
+    ev_cat: np.ndarray | None = None   # [N, EVENT_CAT] int16
+    ev_mask: np.ndarray | None = None  # [N] bool, valid rows first
+    counter: np.ndarray | None = None  # [N_BELIEF] float32 card-counter estimate (counter-input model)
+
+
+class History:
+    """One seat's view of the public event log, for `encode`.
+
+    Call `observe` once for every new observation the seat receives (not again
+    for later picks of the same selection): the engine hands each player the
+    log entries since its previous observation. A new game (the round number
+    changes or the turn counter goes back) clears the history, so one agent
+    can play a best-of-three."""
+
+    def __init__(self, n: int = N_EVENTS):
+        self.n = n
+        self.rows: deque[tuple] = deque(maxlen=n)
+        self._clock: tuple[int, int] | None = None
+
+    def observe(self, obs: dict) -> None:
+        cur = obs["current"]
+        clock = (cur.get("round", 1), cur["turn"])
+        if self._clock is not None and (clock[0] != self._clock[0] or clock[1] < self._clock[1]):
+            self.rows.clear()
+        self._clock = clock
+        me = cur["yourIndex"]
+        for e in obs.get("logs") or ():
+            self.rows.append(_event_row(e, me))
+
+    def arrays(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        num = np.zeros((self.n, EVENT_DIM), np.float32)
+        cat = np.zeros((self.n, EVENT_CAT), np.int16)
+        k = len(self.rows)
+        if k:
+            num[:k] = [r[0] for r in self.rows]
+            cat[:k, :-1] = [r[1] for r in self.rows]
+            cat[:k, -1] = np.arange(k - 1, -1, -1)
+        return num, cat, np.arange(self.n) < k
+
+
+def _event_row(e: dict, me: int) -> tuple[tuple, tuple]:
+    pi = e.get("playerIndex")
+    side = 0 if pi is None else (1 if pi == me else 2)
+    card = e.get("cardId", e.get("cardIdActive"))
+    card2 = e.get("cardIdTarget", e.get("cardIdBench"))
+    head = e.get("head")
+    num = (e.get("value", 0) / 100, 0.0 if head is None else (1.0 if head else -1.0), float(bool(e.get("putDamageCounter"))))
+    cat = (min(e["type"], N_EVENT_TYPES - 1), side, card_index(card), card_index(card2),
+           min(e.get("fromArea", 0), N_AREAS - 1), min(e.get("toArea", 0), N_AREAS - 1),
+           e.get("attackId", 0) % N_ATTACK_BUCKETS)
+    return num, cat
 
 
 def _counts(cards, out: np.ndarray, sign: float = 1.0) -> None:
@@ -104,7 +172,8 @@ def _pokemon(player: dict, area: int, index: int) -> dict | None:
     return zone[index] if index < len(zone) else None
 
 
-def encode(obs: dict, picks: list[int] = (), deck: list[int] = DRAGAPULT_DECK) -> Encoded:
+def encode(obs: dict, picks: list[int] = (), deck: list[int] = DRAGAPULT_DECK,
+           history: History | None = None) -> Encoded:
     cur, sel = obs["current"], obs["select"]
     me_i = cur["yourIndex"]
     players = cur["players"]
@@ -270,7 +339,8 @@ def encode(obs: dict, picks: list[int] = (), deck: list[int] = DRAGAPULT_DECK) -
         r[6] = ci / 40
         r[7] = 1.0
 
-    return Encoded(g, glob_cat, board_num, board_cat, board_mask, opt_num, opt_cat, choices)
+    ev = history.arrays() if history is not None else (None, None, None)
+    return Encoded(g, glob_cat, board_num, board_cat, board_mask, opt_num, opt_cat, choices, *ev)
 
 
 # ---------------------------------------------------------------------------
@@ -290,6 +360,10 @@ class Flat:
     opt_off: np.ndarray    # [T] first row in the flat option arrays
     opt_num: np.ndarray    # [sum(opt_len), OPTION_DIM]
     opt_cat: np.ndarray    # [sum(opt_len), OPTION_CAT]
+    ev_num: np.ndarray | None = None   # [T, N, EVENT_DIM] (decisions encoded with a History)
+    ev_cat: np.ndarray | None = None   # [T, N, EVENT_CAT] int16
+    ev_mask: np.ndarray | None = None  # [T, N]
+    counter: np.ndarray | None = None  # [T, N_BELIEF]
 
     def __len__(self) -> int:
         return len(self.opt_len)
@@ -307,6 +381,8 @@ class Flat:
             np.concatenate([[0], np.cumsum(lens)[:-1]]).astype(np.int64),
             np.concatenate([e.opt_num for e in encs]),
             np.concatenate([e.opt_cat for e in encs]),
+            *_stack_events([(e.ev_num, e.ev_cat, e.ev_mask) for e in encs], np.stack),
+            None if any(e.counter is None for e in encs) else np.stack([e.counter for e in encs]),
         )
 
     @staticmethod
@@ -319,6 +395,8 @@ class Flat:
             np.concatenate([[0], np.cumsum(lens)[:-1]]).astype(np.int64),
             np.concatenate([p.opt_num for p in parts]),
             np.concatenate([p.opt_cat for p in parts]),
+            *_stack_events([(p.ev_num, p.ev_cat, p.ev_mask) for p in parts], np.concatenate),
+            None if any(p.counter is None for p in parts) else np.concatenate([p.counter for p in parts]),
         )
 
     def padded(self, idx: np.ndarray | None = None) -> dict[str, np.ndarray]:
@@ -346,7 +424,16 @@ class Flat:
         pos_of[rows_b, slots[rows_b, cols_b] + 1] = cols_b
         opt_src_pos = np.take_along_axis(pos_of, opt_cat[..., 3], 1)
         opt_tgt_pos = np.take_along_axis(pos_of, opt_cat[..., 4], 1)
+        events = {}
+        if self.ev_mask is not None:
+            # Valid events come first; trim to the longest history in the batch.
+            width = max(int(self.ev_mask[idx].sum(1).max()), 1)
+            events = {"ev_num": self.ev_num[idx, :width], "ev_cat": self.ev_cat[idx, :width].astype(np.int64),
+                      "ev_mask": self.ev_mask[idx, :width]}
+        if self.counter is not None:
+            events["counter"] = self.counter[idx]
         return {
+            **events,
             "glob_num": self.glob_num[idx],
             "glob_cat": self.glob_cat[idx],
             "board_num": np.take_along_axis(self.board_num[idx], slots[..., None], 1),
@@ -359,3 +446,10 @@ class Flat:
             "opt_src_pos": opt_src_pos,
             "opt_tgt_pos": opt_tgt_pos,
         }
+
+
+def _stack_events(rows: list[tuple], join) -> tuple:
+    """Join per-decision (or per-part) event arrays; None unless every one has them."""
+    if not rows or any(r[2] is None for r in rows):
+        return None, None, None
+    return tuple(join([r[k] for r in rows]) for k in range(3))

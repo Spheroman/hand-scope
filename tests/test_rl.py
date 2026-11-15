@@ -14,7 +14,7 @@ from hand_scope.rl.play import GameSpec, Neural, Scripted, play_games, trajector
 from hand_scope.rl.ppo import gae
 from hand_scope.rl.train import TrainConfig, Trainer
 
-SMALL = M.ModelConfig(d=32, layers=1, heads=2, ff=64)
+SMALL = M.ModelConfig(d=32, layers=1, heads=2, ff=64, events=F.N_EVENTS)
 
 
 def random_observations(n_games: int = 3):
@@ -27,6 +27,21 @@ def random_observations(n_games: int = 3):
                 choice = agents[g.to_move](obs)
                 yield obs, choice
                 g.select(choice)
+
+
+def random_encodings(n_games: int = 1) -> list[F.Encoded]:
+    """Every decision of a few random games, encoded with each seat's event history."""
+    agents = [random_agent(seed=0), random_agent(seed=1)]
+    encs = []
+    for _ in range(n_games):
+        hist = [F.History(), F.History()]
+        with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
+            while not g.done:
+                obs, s = g.obs, g.to_move
+                hist[s].observe(obs)
+                encs.append(F.encode(obs, history=hist[s]))
+                g.select(agents[s](obs))
+    return encs
 
 
 def test_encode_options_match_choices():
@@ -46,7 +61,7 @@ def test_encode_options_match_choices():
 
 
 def test_padding_and_board_compaction():
-    encs = [F.encode(obs) for obs, _ in random_observations(1)]
+    encs = random_encodings(1)
     flat = F.Flat.stack(encs)
     b = flat.padded()
     width = b["opt_mask"].sum(1)
@@ -140,7 +155,7 @@ def test_update_survives_single_sample_remainder():
     # which turned every weight into NaN at arm1-s1 iteration 1359.
     from hand_scope.rl.ppo import PPOConfig, update
 
-    encs = [F.encode(obs) for obs, _ in random_observations(1)][:17]
+    encs = random_encodings(1)[:17]
     flat = F.Flat.stack(encs)
     rng = np.random.default_rng(0)
     model = M.PolicyNet(SMALL)
@@ -194,3 +209,82 @@ def test_recorded_game_has_value_estimates():
     own = [f for f in decisions if f["actor"] == g["seat_a"] and f["options"] > 1]
     assert own and all(abs(f["policy"]["p_chosen"] - f["policy"]["p_top"]) < 1e-6 for f in own)
     assert "value" not in play("ppo:results/arm1-s1/final.pt", "random", 3, value_model=None)["frames"][5]
+
+
+def test_history_is_each_seats_public_log():
+    """Each seat's history is the full event log as that seat received it: every event once,
+    the opponent's draws without card ids, newest last with age 0."""
+    agents = [random_agent(seed=0), random_agent(seed=1)]
+    for _ in range(3):
+        hist = [F.History(n=10_000), F.History(n=10_000)]
+        with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
+            while not g.done:
+                hist[g.to_move].observe(g.obs)
+                g.select(agents[g.to_move](g.obs))
+            hist[g.to_move].observe(g.obs)
+            full = sum(len(fr.get("logs") or []) for fr in g.replay())
+        for s, h in enumerate(hist):
+            num, cat, mask = h.arrays()
+            k = int(mask.sum())
+            assert k <= full and (s == g.to_move and k == full or k >= full - 60)
+            assert list(cat[:k, 7]) == list(range(k - 1, -1, -1))
+            opp_draws = cat[:k][(cat[:k, 0] == 5)]  # type 5: the opponent drew
+            assert len(opp_draws) and (opp_draws[:, 1] == 2).all() and (opp_draws[:, 2] == 0).all()
+            own_draws = cat[:k][(cat[:k, 0] == 4)]  # type 4: we drew, card known
+            assert (own_draws[:, 1] == 1).all() and (own_draws[:, 2] > 1).all()
+
+
+def test_history_window_and_new_game_reset():
+    h = F.History(n=4)
+    obs = lambda turn, rnd, logs: {"current": {"turn": turn, "round": rnd, "yourIndex": 0}, "logs": logs}
+    h.observe(obs(1, 1, [{"type": 2, "playerIndex": 0}] * 3))
+    h.observe(obs(2, 1, [{"type": 10, "playerIndex": 1, "cardId": DRAGAPULT_DECK[0]}] * 3))
+    num, cat, mask = h.arrays()
+    assert mask.all() and list(cat[:, 0]) == [2, 10, 10, 10] and list(cat[:, 1]) == [1, 2, 2, 2]
+    h.observe(obs(0, 2, [{"type": 0, "playerIndex": 0}]))  # next game of the match
+    assert h.arrays()[2].sum() == 1
+
+
+def test_model_reads_events_and_legacy_models_ignore_them():
+    encs = random_encodings(1)[40:72]
+    b = F.Flat.stack(encs).padded()
+    assert b["ev_mask"].any(1).all()
+    torch.manual_seed(0)
+    model = M.PolicyNet(SMALL).eval()
+    torch.nn.init.normal_(model.policy[-1].weight)
+    changed = dict(b, ev_cat=b["ev_cat"].copy())
+    changed["ev_cat"][..., 2] = 0  # forget every event's card
+    with torch.no_grad():
+        l1, v1, _ = model(M.to_torch(b))
+        l2, v2, _ = model(M.to_torch(changed))
+    assert not torch.allclose(v1, v2)
+    legacy = M.PolicyNet(M.ModelConfig(d=32, layers=1, heads=2, ff=64, events=0)).eval()
+    with torch.no_grad():
+        assert torch.equal(legacy(M.to_torch(b))[1], legacy(M.to_torch(changed))[1])
+    assert M.ModelConfig().events == 0  # new runs give the history to the belief net, not the policy
+    assert M.ModelConfig.from_dict({"d": 128, "layers": 3, "heads": 4, "ff": 256}).events == 0
+
+
+def test_policy_agent_reads_each_observation_once():
+    """One history update per call (per observation), however many picks the selection takes."""
+    from hand_scope.rl import play as P
+
+    model = M.PolicyNet(SMALL).eval()
+    observed = []
+    orig = F.History.observe
+    F.History.observe = lambda self, obs: (observed.append(1), orig(self, obs))[1]
+    try:
+        agent, calls, multi = P.policy_agent(model), 0, 0
+        with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
+            while not g.done:
+                obs = g.obs
+                if g.to_move == 0:
+                    calls += 1
+                    choice = agent(obs)
+                    multi += len(choice) > 1
+                else:
+                    choice = random_agent(seed=1)(obs)
+                g.select(choice)
+    finally:
+        F.History.observe = orig
+    assert calls and len(observed) == calls and multi > 0

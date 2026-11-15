@@ -49,6 +49,7 @@ class _Worker:
     def __init__(self, cfg: dict):
         torch.set_num_threads(1)
         self.model = M.PolicyNet(M.ModelConfig(**cfg)).eval()
+        self.labels = self.model.cfg.belief in M.BELIEF_LEARNED  # record belief targets for the learner
         self.pool: OrderedDict[str, M.PolicyNet] = OrderedDict()
 
     def _load_current(self, weights: bytes) -> None:
@@ -74,7 +75,7 @@ class _Worker:
                 models[gm.opponent] = self._opponent(gm.opponent)
                 opp = Neural(gm.opponent)
             specs.append(GameSpec((me, opp) if gm.seat == 0 else (opp, me), seed=gm.seed))
-        results = play_games(specs, models, generator=torch.Generator().manual_seed(gen_seed))
+        results = play_games(specs, models, generator=torch.Generator().manual_seed(gen_seed), labels=self.labels)
         outcomes = []
         for gm, r in zip(games, results):
             score = 0.5 if r.result == 2 else float(r.result == gm.seat)
