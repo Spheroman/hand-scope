@@ -15,7 +15,10 @@ cards the seat's public log shows going into the opponent's hand
 
 `SeatView` is everything a network seat remembers between observations: its
 event history (when the model reads events) and its hand tracker (for the
-counter-input model, arm 4, and for the logged counter estimates).
+counter-input model, arm 4, and for the logged counter estimates). Oracle
+models (arm 5) also get the true facts of each decision, from the engine's
+full-information frame (`Game.current_frame`); only play_games, which holds
+the Game, can provide that.
 """
 
 from __future__ import annotations
@@ -58,6 +61,7 @@ class SeatView:
         n = model.history_len
         self.history = History(n) if n else None
         self.counter = model.cfg.belief == "counter"
+        self.oracle = model.cfg.belief in ("oracle", "oracle_value")
         self.tracker = B.HandTracker() if (tracker or self.counter) else None
 
     def observe(self, obs: dict) -> None:
@@ -66,10 +70,15 @@ class SeatView:
         if self.tracker is not None:
             self.tracker.observe(obs)
 
-    def pending(self, obs: dict, picks: list[int], deck: list[int], opp_deck: list[int]) -> tuple[str, object]:
+    def pending(self, obs: dict, picks: list[int], deck: list[int], opp_deck: list[int],
+                frame: dict | None = None) -> tuple[str, object]:
+        """`frame`: the decision's full-information frame, required for oracle models
+        (except "oracle_value" at play time, whose value head then gets zeros)."""
         kind, what = _pending(obs, picks, deck, self.history)
         if kind == "choose" and self.counter:
-            what.counter = B.counter_prior(obs, obs["current"]["yourIndex"], opp_deck, known=self.tracker.vector())
+            what.belief_input = B.counter_prior(obs, obs["current"]["yourIndex"], opp_deck, known=self.tracker.vector())
+        if kind == "choose" and self.oracle and frame is not None:
+            what.belief_input = B.labels(frame, obs["current"]["yourIndex"]).astype(np.float32)
         return kind, what
 
     def priors(self, obs: dict, opp_deck: list[int]) -> tuple[np.ndarray, np.ndarray]:
@@ -122,6 +131,7 @@ class _Live:
     trajs: dict[int, Trajectory] = field(default_factory=dict)
     views: dict[int, SeatView] = field(default_factory=dict)  # neural seats
     observed: dict[int, int] = field(default_factory=dict)  # seat -> last decision fed to its view
+    frame: dict | None = None  # full-information frame of the pending decision (oracle seats)
 
     def advance(self) -> None:
         """Play until a neural seat needs the network, or the game ends."""
@@ -136,7 +146,11 @@ class _Live:
             if self.observed.get(g.to_move) != self.decisions:  # once per observation, not per pick
                 view.observe(g.obs)
                 self.observed[g.to_move] = self.decisions
-            kind, what = view.pending(g.obs, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move])
+                self.frame = None
+                if view.oracle:
+                    self.frame = g.current_frame()
+                    assert self.frame["current"]["yourIndex"] == g.to_move, "frame out of step with the game"
+            kind, what = view.pending(g.obs, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move], self.frame)
             if kind == "submit":
                 g.select(list(what))
                 self.picks = []
@@ -252,6 +266,8 @@ def _label(lv: _Live) -> None:
 
 def policy_agent(model: PolicyNet, deck: list[int] = DRAGAPULT_DECK, greedy: bool = True, seed: int | None = None) -> Agent:
     """Kaggle-signature agent around a network (one forward per pick, batch of 1)."""
+    if model.cfg.belief == "oracle":
+        raise ValueError("an oracle model (arm 5a) needs the engine's hidden state; play it with play_games")
     gen = torch.Generator().manual_seed(seed or 0)
     view = SeatView(model)
 

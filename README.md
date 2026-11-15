@@ -191,12 +191,18 @@ Output: console, `<run>/metrics.jsonl` (one row per iteration, plus a row
 per evaluation), `<run>/pool/itNNNNN.pt`, and `<run>/latest.pt` (weights,
 optimizer, pool and RNG state for `--resume`). `--help` lists every setting.
 
-### Belief module (arms 2–4)
+### Belief module (arms 2–5)
+
+Results: [`results/belief-study`](results/belief-study/README.md). In short, no
+arm ends reliably stronger than arm 1, not even one handed the opponent's true
+hand and prizes.
 
 ```sh
 uv run python scripts/train.py --run runs/arm2-s0 --seed 0 --iterations 2000 --belief aux --belief-coef 1.0
 uv run python scripts/train.py --run runs/arm3-s0 --seed 0 --iterations 2000 --belief net --belief-coef 1.0
 uv run python scripts/train.py --run runs/arm4-s0 --seed 0 --iterations 2000 --belief counter
+uv run python scripts/train.py --run runs/arm5a-s0 --seed 0 --iterations 2000 --belief oracle
+uv run python scripts/train.py --run runs/arm5b-s0 --seed 0 --iterations 2000 --belief oracle_value
 ```
 
 - **Targets** (`rl/belief.py`). For each of the deck's 25 card types: is at
@@ -218,6 +224,14 @@ uv run python scripts/train.py --run runs/arm4-s0 --seed 0 --iterations 2000 --b
     them. The policy loss never reaches the belief net.
   - `--belief counter` (arm 4): the same input slot gets the card counter with
     memory instead. No labels, no learning.
+  - `--belief oracle` (arm 5a): the same slot gets the true facts, read from
+    the engine at every decision (`Game.current_frame`). It's an upper bound,
+    and it plays only through `play_games` (the arena's agents can't see the
+    engine's hidden state; `scripts/analysis/h2h_pg.py` plays its head to
+    heads).
+  - `--belief oracle_value` (arm 5b): the true facts go to the value head only
+    (an asymmetric actor-critic). The policy never sees them, so it plays
+    anywhere; without an oracle, the value head gets zeros.
   - `--belief input`: an earlier take on arm 3 (the shared head's
     probabilities appended to the option tokens). Kept for its checkpoints.
 - **Card counter** (`belief.counter_prior`). Deck list minus the opponent's
@@ -258,8 +272,17 @@ to the Mac build (hashes of every observation over 20 games match).
 - **Jobs.** `scripts/explorer/train.sh` runs one training run (fp32: the P100
   has no bf16) and resumes from `latest.pt` if the run exists:
   `sbatch -J arm3-s0 scripts/explorer/train.sh --belief net --belief-coef 1.0`.
-  Keep `--workers 16` (the script's default): the worker count sets the games
-  per iteration, so changing it changes the experiment.
+  The worker count sets the games per iteration, so keep their product at 384:
+  16 x 24 is the default, and on a whole 28-core node use
+  `-c 28 ... --workers 24 --games-per-worker 16`.
+- **Other partitions.** The `gpu` partition (any account, 8 h jobs, 4 at
+  once; A100, H200, V100, T4) works with
+  `-p gpu --gres=gpu:1 -t 8:00:00`. Chain a second job with
+  `--dependency=afterany:<job>` to resume a run past 8 h. Exclude
+  `c[2204-2207]`: on `c2205` our games ran about 10x too slowly. Twice, a job
+  there was cancelled by root with no reason logged, so the run resumed from
+  `latest.pt`. Evaluation jobs need no GPU, but 64-core requests on `short`
+  can wait most of a day. A free `courses-gpu` node (28 cores) starts at once.
 
 ## Layout
 
@@ -274,8 +297,9 @@ src/hand_scope/
   competency.py  competency checks (deck-out losses)
   replay.py   recording games for the viewer
   rl/         PPO self-play: features, model, belief targets, batched play, workers, ppo, train loop
-scripts/      arena, train, competency, record_games, snapshot, engine build (+ engine_seed.cpp), benchmarks; explorer/ Slurm job
+scripts/      arena, train, competency, record_games, snapshot, engine build (+ engine_seed.cpp), benchmarks;
+              explorer/ Slurm job; analysis/ belief-study checks (matrix, probes, move branches, oracle head to head)
 tests/        engine, agent and RL tests; parity/ engine parity check
-results/      finished runs: config, metrics, final weights, 2000-game checks
+results/      finished runs: config, metrics, final weights, 2000-game checks; belief-study/ the arm comparison
 viewer/       replay viewer (single HTML file)
 ```

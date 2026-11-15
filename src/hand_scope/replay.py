@@ -243,7 +243,8 @@ def _prizes_left(cur: dict) -> list[int]:
     return [len(p.get("prize") or []) for p in cur["players"]]
 
 
-def _evaluate(model_name: str, observations: list[dict], decks: tuple[list[int], list[int]]) -> list[tuple]:
+def _evaluate(model_name: str, observations: list[dict], decks: tuple[list[int], list[int]],
+              frames: list[dict] | None = None) -> list[tuple]:
     """Run a trained model over each decision: (actor's value in [-1, 1], option probabilities, choices)."""
     import torch
 
@@ -257,13 +258,17 @@ def _evaluate(model_name: str, observations: list[dict], decks: tuple[list[int],
     # Each seat's memory is rebuilt from the observations it received, in order.
     views = [SeatView(model), SeatView(model)]
     encs = []
-    for o in observations:
+    if model.cfg.belief == "oracle" and frames is None:
+        raise ValueError("an oracle model needs the replay frames")
+    for k, o in enumerate(observations):
         seat = o["current"]["yourIndex"]
         view = views[seat]
         view.observe(o)
         enc = encode(o, (), decks[seat], view.history)
         if view.counter:
-            enc.counter = B.counter_prior(o, seat, decks[1 - seat], known=view.tracker.vector())
+            enc.belief_input = B.counter_prior(o, seat, decks[1 - seat], known=view.tracker.vector())
+        if view.oracle and frames is not None:
+            enc.belief_input = B.labels(frames[k], seat).astype("float32")
         encs.append(enc)
     out = []
     with torch.no_grad():
@@ -306,7 +311,7 @@ def play(a: str, b: str, i: int, base_seed: int | None = 0, value_model: str | N
         raw = g.replay()
         result = g.result
     judge = value_model_for(a, b, value_model)
-    judged = _evaluate(judge, observations, decks) if judge else None
+    judged = _evaluate(judge, observations, decks, raw) if judge else None
 
     who = [agent_label(a), agent_label(b)] if seat_a == 0 else [agent_label(b), agent_label(a)]
     name = _Names(raw)

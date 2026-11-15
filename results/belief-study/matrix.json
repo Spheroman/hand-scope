@@ -1,0 +1,1074 @@
+[
+ {
+  "run": "arm1-ptr-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.536,
+  "games": 1000,
+  "deckout": 0.009
+ },
+ {
+  "run": "arm1-ptr-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.429,
+  "games": 1000,
+  "deckout": 0.039
+ },
+ {
+  "run": "arm1-ptr-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.567,
+  "games": 1000,
+  "deckout": 0.004
+ },
+ {
+  "run": "arm1-ptr-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.557,
+  "games": 1000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm1-ptr-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.485,
+  "games": 2000,
+  "deckout": 0.006
+ },
+ {
+  "run": "arm1-ptr-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.502,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm1-ptr-s0",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8745,
+  "games": 2000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm1-ptr-s0",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.9995,
+  "games": 2000,
+  "deckout": 0.0
+ },
+ {
+  "run": "arm1-ptr-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.464,
+  "games": 1000,
+  "deckout": 0.003
+ },
+ {
+  "run": "arm1-ptr-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.384,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm1-ptr-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.433,
+  "games": 1000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm1-ptr-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.513,
+  "games": 1000,
+  "deckout": 0.007
+ },
+ {
+  "run": "arm1-ptr-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.515,
+  "games": 2000,
+  "deckout": 0.002
+ },
+ {
+  "run": "arm1-ptr-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.5145,
+  "games": 2000,
+  "deckout": 0.006
+ },
+ {
+  "run": "arm1-ptr-s1",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8595,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm1-ptr-s1",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.9995,
+  "games": 2000,
+  "deckout": 0.0
+ },
+ {
+  "run": "arm1-ptr-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.571,
+  "games": 1000,
+  "deckout": 0.017
+ },
+ {
+  "run": "arm1-ptr-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.616,
+  "games": 1000,
+  "deckout": 0.007
+ },
+ {
+  "run": "arm1-ptr-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.443,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm1-ptr-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.487,
+  "games": 1000,
+  "deckout": 0.006
+ },
+ {
+  "run": "arm1-ptr-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.498,
+  "games": 2000,
+  "deckout": 0.0
+ },
+ {
+  "run": "arm1-ptr-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.4855,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm1-ptr-s2",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8785,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm1-ptr-s2",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.999,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.519,
+  "games": 1000,
+  "deckout": 0.018
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.603,
+  "games": 1000,
+  "deckout": 0.007
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.453,
+  "games": 1000,
+  "deckout": 0.015
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.53,
+  "games": 1000,
+  "deckout": 0.004
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.601,
+  "games": 1000,
+  "deckout": 0.003
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.57,
+  "games": 1000,
+  "deckout": 0.01
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.5265,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.4805,
+  "games": 2000,
+  "deckout": 0.0055
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.481,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.882,
+  "games": 2000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm2-s0",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.999,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.434,
+  "games": 1000,
+  "deckout": 0.013
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.519,
+  "games": 1000,
+  "deckout": 0.007
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.404,
+  "games": 1000,
+  "deckout": 0.011
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.436,
+  "games": 1000,
+  "deckout": 0.004
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.458,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.512,
+  "games": 1000,
+  "deckout": 0.004
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.545,
+  "games": 2000,
+  "deckout": 0.0015
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.5015,
+  "games": 2000,
+  "deckout": 0.014
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.5345,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8745,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm2-s1",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.9985,
+  "games": 2000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.445,
+  "games": 1000,
+  "deckout": 0.019
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.519,
+  "games": 1000,
+  "deckout": 0.014
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.409,
+  "games": 1000,
+  "deckout": 0.017
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.422,
+  "games": 1000,
+  "deckout": 0.002
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.509,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.504,
+  "games": 1000,
+  "deckout": 0.011
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.5245,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.515,
+  "games": 2000,
+  "deckout": 0.0035
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.527,
+  "games": 2000,
+  "deckout": 0.0085
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8855,
+  "games": 2000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm2-s2",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.999,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.733,
+  "games": 1000,
+  "deckout": 0.014
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.771,
+  "games": 1000,
+  "deckout": 0.009
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.664,
+  "games": 1000,
+  "deckout": 0.008
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.526,
+  "games": 1000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.576,
+  "games": 1000,
+  "deckout": 0.002
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.571,
+  "games": 1000,
+  "deckout": 0.008
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.5215,
+  "games": 2000,
+  "deckout": 0.0
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.5015,
+  "games": 2000,
+  "deckout": 0.0035
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.522,
+  "games": 2000,
+  "deckout": 0.0025
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8875,
+  "games": 2000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm3-s0",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.9995,
+  "games": 2000,
+  "deckout": 0.0
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.498,
+  "games": 1000,
+  "deckout": 0.01
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.538,
+  "games": 1000,
+  "deckout": 0.006
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.414,
+  "games": 1000,
+  "deckout": 0.012
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.488,
+  "games": 1000,
+  "deckout": 0.006
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.569,
+  "games": 1000,
+  "deckout": 0.004
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.573,
+  "games": 1000,
+  "deckout": 0.003
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.514,
+  "games": 2000,
+  "deckout": 0.0015
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.4685,
+  "games": 2000,
+  "deckout": 0.0055
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.4795,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.872,
+  "games": 2000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm3-s1",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.9995,
+  "games": 2000,
+  "deckout": 0.0
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.446,
+  "games": 1000,
+  "deckout": 0.012
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.504,
+  "games": 1000,
+  "deckout": 0.015
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.37,
+  "games": 1000,
+  "deckout": 0.015
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.474,
+  "games": 1000,
+  "deckout": 0.002
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.504,
+  "games": 1000,
+  "deckout": 0.006
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.53,
+  "games": 1000,
+  "deckout": 0.01
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.5335,
+  "games": 2000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.5135,
+  "games": 2000,
+  "deckout": 0.0035
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.5025,
+  "games": 2000,
+  "deckout": 0.0035
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8735,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm3-s2",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.999,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.479,
+  "games": 1000,
+  "deckout": 0.004
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.538,
+  "games": 1000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.388,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.459,
+  "games": 1000,
+  "deckout": 0.003
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.527,
+  "games": 1000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.544,
+  "games": 1000,
+  "deckout": 0.003
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.4705,
+  "games": 2000,
+  "deckout": 0.0035
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.457,
+  "games": 2000,
+  "deckout": 0.0065
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.477,
+  "games": 2000,
+  "deckout": 0.004
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8585,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm4-s0",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.9995,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.491,
+  "games": 1000,
+  "deckout": 0.041
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.516,
+  "games": 1000,
+  "deckout": 0.015
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.422,
+  "games": 1000,
+  "deckout": 0.045
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.525,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.542,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.57,
+  "games": 1000,
+  "deckout": 0.018
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.51,
+  "games": 2000,
+  "deckout": 0.002
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.458,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.4915,
+  "games": 2000,
+  "deckout": 0.0055
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.868,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm4-s1",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.999,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.527,
+  "games": 1000,
+  "deckout": 0.008
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.596,
+  "games": 1000,
+  "deckout": 0.013
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.447,
+  "games": 1000,
+  "deckout": 0.009
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.474,
+  "games": 1000,
+  "deckout": 0.008
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.541,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.486,
+  "games": 1000,
+  "deckout": 0.019
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.498,
+  "games": 2000,
+  "deckout": 0.0025
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.4595,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.468,
+  "games": 2000,
+  "deckout": 0.0035
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.8545,
+  "games": 2000,
+  "deckout": 0.001
+ },
+ {
+  "run": "arm4-s2",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.9995,
+  "games": 2000,
+  "deckout": 0.0
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.705,
+  "games": 1000,
+  "deckout": 0.007
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.751,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 600,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.608,
+  "games": 1000,
+  "deckout": 0.004
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.52,
+  "games": 1000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.571,
+  "games": 1000,
+  "deckout": 0.002
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 1000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.561,
+  "games": 1000,
+  "deckout": 0.025
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s0",
+  "score": 0.4815,
+  "games": 2000,
+  "deckout": 0.0035
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s1",
+  "score": 0.48,
+  "games": 2000,
+  "deckout": 0.005
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 2000,
+  "opponent": "arm1-ptr-s2",
+  "score": 0.496,
+  "games": 2000,
+  "deckout": 0.0025
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 2000,
+  "opponent": "heuristic_v5",
+  "score": 0.859,
+  "games": 2000,
+  "deckout": 0.0005
+ },
+ {
+  "run": "arm5a-s0",
+  "iteration": 2000,
+  "opponent": "random",
+  "score": 0.9995,
+  "games": 2000,
+  "deckout": 0.0
+ }
+]

@@ -234,12 +234,12 @@ def test_counter_input_model_reads_the_card_counter():
     torch.manual_seed(0)
     model = M.PolicyNet(M.ModelConfig(**SMALL, belief="counter")).eval()
     flat = _batch_with(model)
-    assert flat.counter is not None and flat.counter.shape == (len(flat), B.N_BELIEF)
-    assert ((flat.counter >= 0) & (flat.counter <= 1)).all() and flat.counter.any()
+    assert flat.belief_input is not None and flat.belief_input.shape == (len(flat), B.N_BELIEF)
+    assert ((flat.belief_input >= 0) & (flat.belief_input <= 1)).all() and flat.belief_input.any()
     b = flat.padded()
     with torch.no_grad():
         v1 = model(M.to_torch(b))[1]
-        v2 = model(M.to_torch(dict(b, counter=np.zeros_like(b["counter"]))))[1]
+        v2 = model(M.to_torch(dict(b, belief_input=np.zeros_like(b["belief_input"]))))[1]
     assert not torch.allclose(v1, v2)
     assert not hasattr(model, "belief_head") and not hasattr(model, "belief_net")
 
@@ -272,3 +272,66 @@ def test_viewer_value_model_with_belief_input(tmp_path):
     M.save(path, M.PolicyNet(M.ModelConfig(**SMALL, belief="net", belief_d=32, belief_layers=1)), deck=DRAGAPULT_DECK)
     g = play(f"ppo:{path}", "random", 3)
     assert all(0 <= f["value"] <= 1 for f in g["frames"])
+
+
+def test_current_frame_is_the_pending_decision():
+    agents = [random_agent(seed=0), random_agent(seed=1)]
+    with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
+        frames = []
+        while not g.done:
+            frames.append(g.current_frame())
+            g.select(agents[g.to_move](g.obs))
+        full = g.replay()
+    assert frames == full[:len(frames)]
+
+
+def _oracle_rollout(mode):
+    torch.manual_seed(0)
+    model = M.PolicyNet(M.ModelConfig(**SMALL, belief=mode)).eval()
+    specs = [GameSpec((Neural("m", record=True), Neural("m", record=True))) for _ in range(2)]
+    results = play_games(specs, {"m": model}, generator=torch.Generator().manual_seed(0), labels=True)
+    return model, [t for r in results for t in r.trajs.values()]
+
+
+@pytest.mark.parametrize("mode", ["oracle", "oracle_value"])
+def test_oracle_models_see_the_true_facts(mode):
+    model, trajs = _oracle_rollout(mode)
+    for t in trajs:
+        # Each decision's input is exactly its belief label: the opponent's real hand and prizes.
+        assert np.array_equal(np.stack([e.belief_input for e in t.encs]), t.belief.astype(np.float32))
+    b = F.Flat.stack([e for t in trajs for e in t.encs][:64]).padded()
+    flipped = dict(b, belief_input=1 - b["belief_input"])
+    torch.nn.init.normal_(model.policy[-1].weight)
+    with torch.no_grad():
+        (l1, v1, _), (l2, v2, _) = model(M.to_torch(b)), model(M.to_torch(flipped))
+    mask = torch.from_numpy(b["opt_mask"])
+    assert not torch.allclose(v1, v2)
+    if mode == "oracle":
+        assert not torch.allclose(l1[mask], l2[mask])
+    else:  # asymmetric actor-critic: the policy never sees the oracle
+        assert torch.equal(l1[mask], l2[mask])
+
+
+def test_oracle_value_model_plays_without_an_oracle_and_oracle_model_refuses(tmp_path):
+    from hand_scope.rl.play import policy_agent
+
+    for mode in ("oracle_value", "oracle"):
+        model = M.PolicyNet(M.ModelConfig(**SMALL, belief=mode)).eval()
+        if mode == "oracle":
+            with pytest.raises(ValueError):
+                policy_agent(model)
+            continue
+        agents = (policy_agent(model), random_agent(seed=1))
+        with Game(DRAGAPULT_DECK, DRAGAPULT_DECK) as g:
+            while not g.done:
+                g.select(agents[g.to_move](g.obs))
+
+
+@pytest.mark.parametrize("mode", ["oracle", "oracle_value"])
+def test_trainer_with_oracle(tmp_path, mode):
+    cfg = TrainConfig(run=str(tmp_path / "run"), iterations=2, workers=2, games_per_worker=2,
+                      snapshot_every=1, eval_every=2, eval_games=4, eval_opponents=["random"],
+                      device="cpu", model=M.ModelConfig(**SMALL, belief=mode))
+    Trainer(cfg, log=lambda *_: None).run()
+    rows = [json.loads(line) for line in (tmp_path / "run" / "metrics.jsonl").read_text().splitlines()]
+    assert rows[-1]["iteration"] == 2 and "eval/random" in rows[-1]

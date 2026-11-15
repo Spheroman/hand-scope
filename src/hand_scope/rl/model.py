@@ -23,6 +23,13 @@ runs default to 0 and give the history to the belief net instead.
     Detaching keeps it an honest predictor: the policy loss cannot bend it.
   - "counter" (arm 4): the same input slot gets the hand-coded card counter
     with memory (`belief.counter_prior` with `HandTracker`) instead. No learning.
+  - "oracle" (arm 5a): the same input slot gets the true facts (the opponent's
+    actual hand and prizes, read from the engine). An upper bound on what a
+    perfect belief is worth; it can only play inside this harness.
+  - "oracle_value" (arm 5b): the true facts go to the value head only (added to
+    `h` after the encoder), an asymmetric actor-critic: the policy never sees
+    them, so the trained policy plays real matches. At play time, without an
+    oracle, the value head gets zeros (its output is not used to choose moves).
 
 With `pointer` (the default for new runs), positions carry no meaning, as at a
 real table: board tokens know only whose Pokémon it is and whether it is active,
@@ -47,8 +54,9 @@ from torch import nn
 from hand_scope.rl import features as F
 from hand_scope.rl.belief import N_BELIEF
 
-BELIEF_MODES = ("none", "aux", "input", "net", "counter")
-BELIEF_INPUT = ("net", "counter")  # modes that feed probabilities into the global token
+BELIEF_MODES = ("none", "aux", "input", "net", "counter", "oracle", "oracle_value")
+BELIEF_INPUT = ("net", "counter", "oracle")  # modes that feed probabilities into the global token
+BELIEF_ORACLE = ("oracle", "oracle_value")  # modes that read the true facts from the engine
 BELIEF_LEARNED = ("aux", "input", "net")  # modes trained on belief labels
 
 
@@ -59,7 +67,7 @@ class ModelConfig:
     heads: int = 4
     ff: int = 256
     pointer: bool = True
-    belief: str = "none"  # none (arm 1), aux (arm 2), net (arm 3), counter (arm 4); input: shared head fed to options
+    belief: str = "none"  # none (arm 1), aux (2), net (3), counter (4), oracle (5a), oracle_value (5b); input: old arm 3
     events: int = 0  # public events per decision as extra policy tokens (0 = state only)
     belief_d: int = 64  # belief net ("net") width
     belief_layers: int = 2
@@ -193,7 +201,7 @@ class PolicyNet(nn.Module):
         nn.init.zeros_(self.policy[-1].bias)
         if cfg.belief in ("aux", "input"):
             self.belief_head = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, N_BELIEF))
-        if cfg.belief in BELIEF_INPUT:
+        if cfg.belief in BELIEF_INPUT or cfg.belief == "oracle_value":
             self.belief_in = nn.Linear(N_BELIEF, d)
         if cfg.belief == "net":
             self.belief_net = BeliefNet(cfg)
@@ -236,7 +244,7 @@ class PolicyNet(nn.Module):
                 self._belief_logits = self.belief_net(b)
                 p = torch.sigmoid(self._belief_logits).detach()
             else:
-                p = b["counter"]
+                p = b["belief_input"]
             glob = glob + self.belief_in(p.to(glob.dtype))
 
         tokens = [glob[:, None], board, opts]
@@ -259,7 +267,12 @@ class PolicyNet(nn.Module):
             opt_out = torch.cat([opt_out, belief[:, None].expand(-1, opt_out.shape[1], -1)], -1)
         logits = self.policy(opt_out).squeeze(-1).float()
         logits = logits.masked_fill(~b["opt_mask"], float("-inf"))
-        value = torch.tanh(self.value(h).squeeze(-1).float())
+        if self.cfg.belief == "oracle_value":
+            p = b.get("belief_input")
+            p = torch.zeros(len(h), N_BELIEF, device=h.device) if p is None else p
+            value = torch.tanh(self.value(h + self.belief_in(p.to(h.dtype))).squeeze(-1).float())
+        else:
+            value = torch.tanh(self.value(h).squeeze(-1).float())
         return logits, value, h
 
 
