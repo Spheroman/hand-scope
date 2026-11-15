@@ -5,6 +5,7 @@
 
 With SEARCH_LO / SEARCH_HI / SEARCH_OUT in the environment it plays only games [LO, HI) and writes
 {"score", "games", "stats"} to OUT (one slice of a Slurm job array; see aggregate below).
+SEARCH_DEVICE (default cpu) is where the search agent's batched forwards run.
 """
 import json
 import os
@@ -21,11 +22,11 @@ def work(model, opponent, mode, k, idx, belief_model):
     from hand_scope.rl import model as M
     from hand_scope.rl.play import policy_agent
     from hand_scope.rl.search import SearchAgent
-    m, o = M.load(model), M.load(opponent)
+    m, o = M.load(model), M.load(opponent)  # the agent moves m to SEARCH_DEVICE; o stays on the CPU
     bm = M.load(belief_model) if belief_model else None
     score, stats, t0 = 0.0, [0, 0, 0, 0], time.time()
     for i in idx:
-        agent = SearchAgent(m, mode=mode, k=k, seed=i, belief_model=bm)
+        agent = SearchAgent(m, mode=mode, k=k, seed=i, belief_model=bm, device=os.environ.get("SEARCH_DEVICE", "cpu"))
         plain = policy_agent(o)
         seat = i % 2
         with Game(D, D, seed=70_000 + i // 2) as g:
