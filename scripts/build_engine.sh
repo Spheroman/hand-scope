@@ -11,7 +11,8 @@ mkdir -p "$out"
 ext=so; [[ "$(uname)" == Darwin ]] && ext=dylib
 # zero-init: the engine serializes an uninitialized local into search_begin_input,
 # which makes that output nondeterministic (tests/parity/parity.py catches it).
-# engine_seed.cpp includes Export.cpp unchanged and adds BattleStartSeeded.
+# engine_seed.cpp includes Export.cpp unchanged and adds BattleStartSeeded, plus the
+# native observation exports of engine_native.h (Hs*).
 "${CXX:-clang++}" -std=c++20 -O2 -fPIC -shared -fvisibility=hidden -Wno-switch \
   -ftrivial-auto-var-init=zero -I"$CABT_SRC" \
   "$(dirname "$0")/engine_seed.cpp" -o "$out/libcg.$ext"
