@@ -1,0 +1,31 @@
+
+=== absol mirror, heuristic_absol vs itself: 2000 games, 11.5 turns and 100 decisions a game (0 timeouts, unsound claims: 0)
+scope      phase         n opp hand hand hidden  pooled   +elim any known all known prizes prize hidden
+decision   all      199987     5.27       0.777   0.796   0.777     0.491     0.070   4.99       1.0000
+decision   early     66562     5.22       0.897   0.901   0.897     0.363     0.004   5.99       1.0000
+decision   mid       72357     5.49       0.737   0.768   0.737     0.556     0.099   5.52       1.0000
+decision   late      61068     5.06       0.691   0.712   0.691     0.556     0.110   3.36       1.0000
+turn start all       22936     5.55       0.782   0.798   0.782     0.506     0.051   5.06       1.0000
+turn start early      8000     5.17       0.901   0.902   0.901     0.360     0.000   6.00       1.0000
+turn start mid        8594     5.67       0.760   0.788   0.760     0.543     0.066   5.52       1.0000
+turn start late       6342     5.88       0.659   0.696   0.659     0.641     0.097   3.26       1.0000
+reveals a game (both players): hand reveal cards known 11.24, hand reveal cards seen 15.10, hand reveals 3.08, retrieval cards known 0.60, search cards known 9.37
+still in hand after N turns      N=1     N=2     N=3     N=4     N=5     N=6   (cards at N=1)
+hand reveal                    1.000   0.704   0.458   0.361   0.216   0.192   (21093)
+retrieval                      0.021   0.006   0.003   0.000   0.000   0.006   (1192)
+search                         0.378   0.324   0.211   0.185   0.121   0.097   (18747)
+
+=== dragapult mirror, heuristic_v5 vs itself: 2000 games, 12.5 turns and 154 decisions a game (0 timeouts, unsound claims: 0)
+scope      phase         n opp hand hand hidden  pooled   +elim any known all known prizes prize hidden
+decision   all      308159     4.91       0.943   0.947   0.943     0.215     0.005   4.69       1.0000
+decision   early     75663     4.40       0.929   0.949   0.929     0.196     0.012   5.98       1.0000
+decision   mid      131723     5.20       0.950   0.953   0.950     0.209     0.003   5.24       1.0000
+decision   late     100773     4.90       0.943   0.938   0.943     0.237     0.003   3.08       1.0000
+turn start all       24969     5.23       0.932   0.942   0.932     0.250     0.007   5.01       1.0000
+turn start early      7998     4.38       0.924   0.944   0.924     0.212     0.014   5.98       1.0000
+turn start mid       10889     5.50       0.942   0.948   0.942     0.240     0.004   5.40       1.0000
+turn start late       6082     5.86       0.927   0.929   0.927     0.320     0.004   3.03       1.0000
+reveals a game (both players): retrieval cards known 2.00, search cards known 7.60
+still in hand after N turns      N=1     N=2     N=3     N=4     N=5     N=6   (cards at N=1)
+retrieval                      0.364   0.319   0.122   0.121   0.086   0.092   (3998)
+search                         0.322   0.276   0.091   0.080   0.051   0.045   (15181)
