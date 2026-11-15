@@ -12,7 +12,8 @@ import pkgutil
 from collections.abc import Callable
 
 from hand_scope.agents import Agent, heuristic_agent, random_agent
-from hand_scope.decks import DRAGAPULT_DECK
+from hand_scope.baselines import heuristic_absol
+from hand_scope.decks import ABSOL_DECK, DRAGAPULT_DECK
 
 AgentFactory = Callable[..., Agent]
 
@@ -27,6 +28,9 @@ def registry() -> dict[str, AgentFactory]:
     agents: dict[str, AgentFactory] = {"random": random_agent, "heuristic": heuristic_agent}
     for name in _snapshots():
         agents[name] = importlib.import_module(f"{__name__}.{name}").heuristic_agent
+    # The Mega Absol Box mirror: its own heuristic, and the random agent on that deck.
+    agents["heuristic_absol"] = heuristic_absol.heuristic_agent
+    agents["random_absol"] = random_agent
     return agents
 
 
@@ -35,6 +39,7 @@ def decks() -> dict[str, list[int]]:
     out = {"random": DRAGAPULT_DECK, "heuristic": DRAGAPULT_DECK}
     for name in _snapshots():
         out[name] = importlib.import_module(f"{__name__}.{name}").DRAGAPULT_DECK
+    out["heuristic_absol"] = out["random_absol"] = ABSOL_DECK
     return out
 
 
