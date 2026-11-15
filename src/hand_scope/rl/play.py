@@ -38,7 +38,7 @@ import numpy as np
 import torch
 
 from hand_scope.agents import Agent
-from hand_scope.decks import DRAGAPULT_DECK
+from hand_scope.decks import DECK
 from hand_scope.engine import Game, Info, Search
 from hand_scope.rl import belief as B
 from hand_scope.rl.features import Encoded, Flat, History, encode
@@ -240,7 +240,7 @@ class _Live:
 class GameSpec:
     seats: tuple[Seat, Seat]
     seed: int | None = None
-    decks: tuple[list[int], list[int]] = (DRAGAPULT_DECK, DRAGAPULT_DECK)
+    decks: tuple[list[int], list[int]] = (DECK, DECK)
 
 
 @dataclass
@@ -344,7 +344,7 @@ def _label(lv: _Live) -> None:
         tr.belief_prior_hist = np.stack([q for _, q in tr.priors])
 
 
-def policy_agent(model: PolicyNet, deck: list[int] = DRAGAPULT_DECK, greedy: bool = True, seed: int | None = None) -> Agent:
+def policy_agent(model: PolicyNet, deck: list[int] = DECK, greedy: bool = True, seed: int | None = None) -> Agent:
     """Kaggle-signature agent around a network (one forward per pick, batch of 1)."""
     if model.cfg.belief == "oracle":
         raise ValueError("an oracle model (arm 5a) needs the engine's hidden state; play it with play_games")

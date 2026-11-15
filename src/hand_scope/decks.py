@@ -1,4 +1,5 @@
 """Deck lists as 60 card IDs."""
+import os
 
 # Card-ID reference (engine IDs from libcg).
 CARD_IDS = {
@@ -146,3 +147,15 @@ SAMPLE_DECK: list[int] = (
     + [1163] * 2 + [1219] * 4 + [1227] * 4 + [1262] * 2 + [3] * 33
 )
 assert len(SAMPLE_DECK) == 60
+
+
+# The deck this process plays and learns with: the encoder's card vocabulary, the belief
+# targets and every default deck in hand_scope.rl follow it. Chosen once per process, by
+# HAND_SCOPE_DECK (worker processes inherit it), because those are fixed at import.
+DECKS: dict[str, list[int]] = {"dragapult": DRAGAPULT_DECK, "absol": ABSOL_DECK}
+DECK_NAME = os.environ.get("HAND_SCOPE_DECK", "dragapult")
+if DECK_NAME not in DECKS:
+    raise ValueError(f"HAND_SCOPE_DECK={DECK_NAME!r}: expected one of {sorted(DECKS)}")
+DECK: list[int] = DECKS[DECK_NAME]
+# The scripted opponents that play this deck, for evaluation (None: the latest heuristic_v*).
+BASELINES: dict[str, tuple[str, str | None]] = {"dragapult": ("random", None), "absol": ("random_absol", "heuristic_absol")}

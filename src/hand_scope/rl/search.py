@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import torch
 
-from hand_scope.decks import DRAGAPULT_DECK
+from hand_scope.decks import DECK
 from hand_scope.engine import Game, Info, Search, supports_native
 from hand_scope.rl import belief as B
 from hand_scope.rl.features import Encoded, Flat, encode
@@ -298,7 +298,7 @@ class SearchAgent:
     The defaults (off) give the plain argmax-of-the-mean search."""
 
     def __init__(self, model: PolicyNet, mode: str = "uniform", k: int = 4, seed: int = 0,
-                 belief_model: PolicyNet | None = None, deck: list[int] = DRAGAPULT_DECK,
+                 belief_model: PolicyNet | None = None, deck: list[int] = DECK,
                  device: torch.device | str = "cpu", bucket: bool | None = None,
                  coins: bool = False, top: int | None = None, gate: float | None = None,
                  native: bool | None = None, reply: int | None = None):

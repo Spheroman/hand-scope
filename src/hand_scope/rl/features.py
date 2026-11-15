@@ -27,10 +27,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from hand_scope.decks import DRAGAPULT_DECK
+from hand_scope.decks import DECK
 
 # Card vocabulary: 0 = none/padding, 1 = unknown or hidden, 2.. = deck cards.
-CARD_IDS: tuple[int, ...] = tuple(sorted(set(DRAGAPULT_DECK)))
+CARD_IDS: tuple[int, ...] = tuple(sorted(set(DECK)))
 _VOCAB = {cid: i + 2 for i, cid in enumerate(CARD_IDS)}
 N_CARDS = len(CARD_IDS) + 2
 UNKNOWN = 1
@@ -202,7 +202,7 @@ def _pokemon(player: dict, area: int, index: int) -> dict | None:
     return zone[index] if index < len(zone) else None
 
 
-def encode(obs: dict, picks: list[int] = (), deck: list[int] = DRAGAPULT_DECK,
+def encode(obs: dict, picks: list[int] = (), deck: list[int] = DECK,
            history: History | None = None) -> Encoded:
     cur, sel = obs["current"], obs["select"]
     me_i = cur["yourIndex"]
@@ -393,7 +393,7 @@ class NativeEncoder:
     """`encode` done by the engine (`HsEncode`), for one engine and one own deck list.
     Output is bit-identical to `encode` on the same observation (tests/test_native.py)."""
 
-    def __init__(self, engine, deck: list[int] = DRAGAPULT_DECK, cap: int = 128):
+    def __init__(self, engine, deck: list[int] = DECK, cap: int = 128):
         layout = (ctypes.c_int * 16)()
         n = engine.HsLayout(layout, 16)
         want = [SIDE_SLOTS, N_SLOTS, BOARD_DIM, BOARD_CAT, OPTION_DIM, OPTION_CAT, GLOBAL_CAT, _N_SCALAR,
@@ -467,7 +467,7 @@ _encoders: dict[tuple[int, tuple[int, ...]], NativeEncoder] = {}
 
 def native_encoder(engine, deck: list[int] | None = None) -> NativeEncoder:
     """The (cached) NativeEncoder of an engine library for an own deck list."""
-    key = (id(engine), tuple(DRAGAPULT_DECK if deck is None else deck))
+    key = (id(engine), tuple(DECK if deck is None else deck))
     enc = _encoders.get(key)
     if enc is None:
         enc = _encoders[key] = NativeEncoder(engine, list(key[1]))
