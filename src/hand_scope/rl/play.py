@@ -17,8 +17,15 @@ cards the seat's public log shows going into the opponent's hand
 event history (when the model reads events) and its hand tracker (for the
 counter-input model, arm 4, and for the logged counter estimates). Oracle
 models (arm 5) also get the true facts of each decision, from the engine's
-full-information frame (`Game.current_frame`); only play_games, which holds
-the Game, can provide that.
+full-information state (`Game.zone`, or `Game.current_frame` on the JSON
+path); only play_games, which holds the Game, can provide that.
+
+With a source-built engine (`engine.supports_native`), play_games runs every
+game natively: no observation JSON is built or parsed for network seats
+(`SeatView.observe_game` / `pending_game` read the engine state), labels come
+from the live state at each decision instead of the replay, and only scripted
+seats get an `obs` dict, built on demand. The JSON path (`observe` / `pending`)
+is kept for the shipped library and for callers holding observation dicts.
 """
 
 from __future__ import annotations
@@ -32,7 +39,7 @@ import torch
 
 from hand_scope.agents import Agent
 from hand_scope.decks import DRAGAPULT_DECK
-from hand_scope.engine import Game
+from hand_scope.engine import Game, Info, Search
 from hand_scope.rl import belief as B
 from hand_scope.rl.features import Encoded, Flat, History, encode
 from hand_scope.rl.model import PolicyNet, to_torch
@@ -41,16 +48,36 @@ from hand_scope.rl.model import PolicyNet, to_torch
 MAX_DECISIONS = 3000
 
 
+def _decide(n: int, min_count: int, max_count: int, picks: list[int]) -> tuple[str, object]:
+    if len(picks) >= min(max_count, n):
+        return "submit", picks
+    if n - len(picks) == 1 and len(picks) < min_count:
+        return "forced", next(i for i in range(n) if i not in picks)
+    return "choose", None
+
+
 def _pending(obs: dict, picks: list[int], deck: list[int], history: History | None = None) -> tuple[str, object]:
     """What a neural seat must do next: ("submit", picks) when the selection is
     complete, ("forced", option) for a single legal pick, else ("choose", enc)."""
     sel = obs["select"]
-    n = len(sel["option"])
-    if len(picks) >= min(sel["maxCount"], n):
-        return "submit", picks
-    if n - len(picks) == 1 and len(picks) < sel["minCount"]:
-        return "forced", next(i for i in range(n) if i not in picks)
-    return "choose", encode(obs, picks, deck, history)
+    kind, what = _decide(len(sel["option"]), sel["minCount"], sel["maxCount"], picks)
+    return (kind, what) if kind != "choose" else (kind, encode(obs, picks, deck, history))
+
+
+def pending_native(g: Game, picks: list[int], deck: list[int], history: History | None = None) -> tuple[str, object]:
+    """`_pending` for a native Game, without its observation JSON."""
+    i = g.info
+    kind, what = _decide(i.n_options, i.min_count, i.max_count, picks)
+    return (kind, what) if kind != "choose" else (kind, g.encode(picks, deck, history))
+
+
+def search_pending(search: Search, sid: int, picks: list[int], deck: list[int], info: Info | None = None,
+                   history: History | None = None) -> tuple[str, object]:
+    """`_pending` for a stored search state (no JSON). `info`: the state's scalars if at hand
+    (`search.last` right after `step_id`), else they are read from the engine."""
+    i = info if info is not None else search.info(sid)
+    kind, what = _decide(i.n_options, i.min_count, i.max_count, picks)
+    return (kind, what) if kind != "choose" else (kind, search.encode(sid, picks, deck, history))
 
 
 class SeatView:
@@ -87,6 +114,38 @@ class SeatView:
         return (B.counter_prior(obs, seat, opp_deck),
                 B.counter_prior(obs, seat, opp_deck, known=self.tracker.vector()))
 
+    # ---- the same on a native Game (no observation JSON) ----
+
+    def observe_game(self, g: Game) -> None:
+        if self.history is None and self.tracker is None:
+            return
+        raw, num, cat = g.events()
+        if self.history is not None:
+            self.history.observe_rows(g.info.turn, num, cat)
+        if self.tracker is not None:
+            self.tracker.observe_raw(g.info.turn, g.info.your_index, raw)
+
+    def pending_game(self, g: Game, picks: list[int], deck: list[int], opp_deck: list[int],
+                     truth: np.ndarray | None = None) -> tuple[str, object]:
+        """`pending` on a native Game. `truth`: the decision's true belief facts
+        (`game_labels`), required for oracle models as `frame` is for `pending`."""
+        kind, what = pending_native(g, picks, deck, self.history)
+        if kind == "choose" and self.counter:
+            what.belief_input = B.game_counter_prior(g, g.to_move, opp_deck, known=self.tracker.vector())
+        if kind == "choose" and self.oracle and truth is not None:
+            what.belief_input = truth.astype(np.float32)
+        return kind, what
+
+    def priors_game(self, g: Game, opp_deck: list[int]) -> tuple[np.ndarray, np.ndarray]:
+        seat = g.to_move
+        return (B.game_counter_prior(g, seat, opp_deck),
+                B.game_counter_prior(g, seat, opp_deck, known=self.tracker.vector()))
+
+
+def game_labels(g: Game, seat: int) -> np.ndarray:
+    """`belief.labels` of the pending decision, read from a native Game's full state."""
+    return B.labels_from_ids(g.zone(1 - seat, "hand"), g.zone(1 - seat, "prize"))
+
 
 @dataclass
 class Neural:
@@ -114,6 +173,7 @@ class Trajectory:
     values: list[float] = field(default_factory=list)
     frames: list[int] = field(default_factory=list)  # engine decision (replay frame) of each step
     priors: list[tuple[np.ndarray, np.ndarray]] = field(default_factory=list)  # counter estimates (with `labels`)
+    truths: list[np.ndarray] = field(default_factory=list)  # live labels per step (native games with `labels`)
     reward: float = 0.0
     belief: np.ndarray | None = None        # [T, N_BELIEF] uint8 labels (with `labels`)
     belief_prior: np.ndarray | None = None  # [T, N_BELIEF] float32 card counter, no memory
@@ -131,7 +191,8 @@ class _Live:
     trajs: dict[int, Trajectory] = field(default_factory=dict)
     views: dict[int, SeatView] = field(default_factory=dict)  # neural seats
     observed: dict[int, int] = field(default_factory=dict)  # seat -> last decision fed to its view
-    frame: dict | None = None  # full-information frame of the pending decision (oracle seats)
+    frame: dict | None = None  # full-information frame of the pending decision (oracle seats, JSON path)
+    truth: np.ndarray | None = None  # its true belief facts (oracle seats, native path)
 
     def advance(self) -> None:
         """Play until a neural seat needs the network, or the game ends."""
@@ -144,13 +205,21 @@ class _Live:
                 continue
             view = self.views[g.to_move]
             if self.observed.get(g.to_move) != self.decisions:  # once per observation, not per pick
-                view.observe(g.obs)
                 self.observed[g.to_move] = self.decisions
-                self.frame = None
-                if view.oracle:
-                    self.frame = g.current_frame()
-                    assert self.frame["current"]["yourIndex"] == g.to_move, "frame out of step with the game"
-            kind, what = view.pending(g.obs, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move], self.frame)
+                self.frame = self.truth = None
+                if g.native:
+                    view.observe_game(g)
+                    if view.oracle:
+                        self.truth = game_labels(g, g.to_move)
+                else:
+                    view.observe(g.obs)
+                    if view.oracle:
+                        self.frame = g.current_frame()
+                        assert self.frame["current"]["yourIndex"] == g.to_move, "frame out of step with the game"
+            if g.native:
+                kind, what = view.pending_game(g, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move], self.truth)
+            else:
+                kind, what = view.pending(g.obs, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move], self.frame)
             if kind == "submit":
                 g.select(list(what))
                 self.picks = []
@@ -189,14 +258,16 @@ def play_games(
     greedy: bool | Callable[[Hashable], bool] = False,
     generator: torch.Generator | None = None,
     labels: bool = False,
+    native: bool | None = None,
 ) -> list[GameResult]:
     """Play all games concurrently; every network forward covers all games
     currently waiting on that network. With `labels`, recorded trajectories get
-    belief targets (see the module docstring)."""
+    belief targets (see the module docstring). `native`: run the games without
+    observation JSON (default: whenever the engine library supports it)."""
     is_greedy = greedy if callable(greedy) else (lambda _k: greedy)
     live = []
     for spec in specs:
-        lv = _Live(Game(*spec.decks, seed=spec.seed), spec.seats, spec.decks)
+        lv = _Live(Game(*spec.decks, seed=spec.seed, native=native), spec.seats, spec.decks)
         for s, seat in enumerate(spec.seats):
             if isinstance(seat, Neural):
                 if seat.record:
@@ -227,7 +298,10 @@ def play_games(
                     tr.logps.append(lp)
                     tr.values.append(v)
                     tr.frames.append(lv.decisions)
-                    if labels:
+                    if labels and lv.game.native:
+                        tr.priors.append(lv.views[seat].priors_game(lv.game, lv.decks[1 - seat]))
+                        tr.truths.append(game_labels(lv.game, seat))
+                    elif labels:
                         tr.priors.append(lv.views[seat].priors(lv.game.obs, lv.decks[1 - seat]))
                 choice = enc.choices[a]
                 if choice < 0:  # STOP
@@ -246,20 +320,26 @@ def play_games(
             tr.reward = 0.0 if result == 2 else (1.0 if result == s else -1.0)
         if labels and any(tr.encs for tr in lv.trajs.values()):
             _label(lv)
-        deck_counts = tuple(p["deckCount"] for p in lv.game.obs["current"]["players"])
+        if lv.game.native:
+            deck_counts = tuple(lv.game.info.deck_count)
+        else:
+            deck_counts = tuple(p["deckCount"] for p in lv.game.obs["current"]["players"])
         out.append(GameResult(result, lv.trajs, lv.decisions, deck_counts))
         lv.game.close()
     return out
 
 
 def _label(lv: _Live) -> None:
-    frames = lv.game.replay()
+    frames = None if lv.game.native else lv.game.replay()
     for s, tr in lv.trajs.items():
         if not tr.encs:
             continue
-        rows = [frames[k] for k in tr.frames]
-        assert all(f["current"]["yourIndex"] == s for f in rows), "replay frames out of step with decisions"
-        tr.belief = np.stack([B.labels(f, s) for f in rows])
+        if frames is None:  # read live at each decision: the same facts as its replay frame
+            tr.belief = np.stack(tr.truths)
+        else:
+            rows = [frames[k] for k in tr.frames]
+            assert all(f["current"]["yourIndex"] == s for f in rows), "replay frames out of step with decisions"
+            tr.belief = np.stack([B.labels(f, s) for f in rows])
         tr.belief_prior = np.stack([p for p, _ in tr.priors])
         tr.belief_prior_hist = np.stack([q for _, q in tr.priors])
 

@@ -74,6 +74,26 @@ game, also when many games run interleaved in one process. Unseeded games are
 unchanged (that's what the parity check covers). The shipped library has no
 seeding; `Game(seed=...)` raises there.
 
+#### Native observations (no JSON)
+
+The same build also includes `scripts/engine_native.h` (ours): `Hs*` exports that
+write the network's input arrays straight from the engine state, bit-identical
+to `features.encode` on the JSON observation (`tests/test_native.py` checks every
+decision of many games, search states and whole `play_games` rollouts).
+`Game(..., native=True)` skips the per-step JSON: `g.info` holds the scalars,
+`g.encode(picks, deck, history)` returns an `Encoded`, `g.events()` the log rows
+for `History.observe_rows` / `HandTracker.observe_raw`, `g.zone` / `g.public` the
+card ids for labels and the card counter; `g.obs` is built only when read (for
+scripted agents). `Search` gains `begin_id` / `step_id` / `info` / `encode` /
+`events`. `play_games` runs natively whenever the library supports it
+(`engine.supports_native`) and falls back to JSON with the shipped library.
+`scripts/bench_native.py` times both paths (select, refresh, history and every
+encoded pick, per observation): 196 µs on the JSON path against 21 µs native on an
+M-series Mac (468 against 64 on an Explorer CPU node); a search step plus encode,
+109 against 11 µs; and greedy `play_games` between two arm-1 checkpoints, 8.3
+against 13.6 games/s on one thread, where the network's forward pass is now most
+of the time.
+
 Agents use the Kaggle signature `agent(obs) -> list[int]`, so the same agent
 works for local play and for submission.
 

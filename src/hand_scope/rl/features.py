@@ -22,7 +22,7 @@ flagged in the global vector.
 
 from __future__ import annotations
 
-from collections import deque
+import ctypes
 from dataclasses import dataclass
 
 import numpy as np
@@ -111,30 +111,60 @@ class History:
     for later picks of the same selection): the engine hands each player the
     log entries since its previous observation. A new game (the round number
     changes or the turn counter goes back) clears the history, so one agent
-    can play a best-of-three."""
+    can play a best-of-three.
+
+    `observe_rows` is the same from rows the engine encoded itself
+    (`Game.events`, `native_events`)."""
 
     def __init__(self, n: int = N_EVENTS):
         self.n = n
-        self.rows: deque[tuple] = deque(maxlen=n)
+        self._num = np.zeros((n, EVENT_DIM), np.float32)
+        self._cat = np.zeros((n, EVENT_CAT - 1), np.int16)
+        self.k = 0
         self._clock: tuple[int, int] | None = None
+
+    def _tick(self, clock: tuple[int, int]) -> None:
+        if self._clock is not None and (clock[0] != self._clock[0] or clock[1] < self._clock[1]):
+            self.k = 0
+        self._clock = clock
+
+    def _push(self, num: np.ndarray, cat: np.ndarray) -> None:
+        m, n = len(num), self.n
+        if m == 0 or n == 0:
+            return
+        if m >= n:
+            self._num[:] = num[m - n:]
+            self._cat[:] = cat[m - n:]
+            self.k = n
+            return
+        keep = min(self.k, n - m)
+        if keep < self.k:
+            self._num[:keep] = self._num[self.k - keep:self.k].copy()
+            self._cat[:keep] = self._cat[self.k - keep:self.k].copy()
+        self._num[keep:keep + m] = num
+        self._cat[keep:keep + m] = cat
+        self.k = keep + m
 
     def observe(self, obs: dict) -> None:
         cur = obs["current"]
-        clock = (cur.get("round", 1), cur["turn"])
-        if self._clock is not None and (clock[0] != self._clock[0] or clock[1] < self._clock[1]):
-            self.rows.clear()
-        self._clock = clock
+        self._tick((cur.get("round", 1), cur["turn"]))
         me = cur["yourIndex"]
-        for e in obs.get("logs") or ():
-            self.rows.append(_event_row(e, me))
+        rows = [_event_row(e, me) for e in obs.get("logs") or ()]
+        if rows:
+            self._push(np.array([r[0] for r in rows], np.float32), np.array([r[1] for r in rows], np.int16))
+
+    def observe_rows(self, turn: int, num: np.ndarray, cat: np.ndarray, round: int = 1) -> None:
+        """`observe` for an observation whose log rows are already encoded (`native_events`)."""
+        self._tick((round, turn))
+        self._push(num, cat)
 
     def arrays(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         num = np.zeros((self.n, EVENT_DIM), np.float32)
         cat = np.zeros((self.n, EVENT_CAT), np.int16)
-        k = len(self.rows)
+        k = self.k
         if k:
-            num[:k] = [r[0] for r in self.rows]
-            cat[:k, :-1] = [r[1] for r in self.rows]
+            num[:k] = self._num[:k]
+            cat[:k, :-1] = self._cat[:k]
             cat[:k, -1] = np.arange(k - 1, -1, -1)
         return num, cat, np.arange(self.n) < k
 
@@ -341,6 +371,107 @@ def encode(obs: dict, picks: list[int] = (), deck: list[int] = DRAGAPULT_DECK,
 
     ev = history.arrays() if history is not None else (None, None, None)
     return Encoded(g, glob_cat, board_num, board_cat, board_mask, opt_num, opt_cat, choices, *ev)
+
+
+# ---------------------------------------------------------------------------
+# Native encoding (scripts/engine_native.h)
+# ---------------------------------------------------------------------------
+
+# Raw fields of one log entry from the engine (`native_events`); -1 = key absent for
+# playerIndex / card / card2 / head.
+EV_TYPE, EV_PLAYER, EV_CARD, EV_CARD2, EV_FROM, EV_TO, EV_ATTACK, EV_VALUE, EV_HEAD, EV_PDC = range(10)
+EVENT_RAW = 10
+
+
+class _EncodeOut(ctypes.Structure):
+    _fields_ = [("glob_num", ctypes.c_void_p), ("glob_cat", ctypes.c_void_p), ("board_num", ctypes.c_void_p),
+                ("board_cat", ctypes.c_void_p), ("board_mask", ctypes.c_void_p), ("opt_num", ctypes.c_void_p),
+                ("opt_cat", ctypes.c_void_p), ("choices", ctypes.c_void_p), ("cap", ctypes.c_int)]
+
+
+class NativeEncoder:
+    """`encode` done by the engine (`HsEncode`), for one engine and one own deck list.
+    Output is bit-identical to `encode` on the same observation (tests/test_native.py)."""
+
+    def __init__(self, engine, deck: list[int] = DRAGAPULT_DECK, cap: int = 128):
+        layout = (ctypes.c_int * 16)()
+        n = engine.HsLayout(layout, 16)
+        want = [SIDE_SLOTS, N_SLOTS, BOARD_DIM, BOARD_CAT, OPTION_DIM, OPTION_CAT, GLOBAL_CAT, _N_SCALAR,
+                N_COUNT_VECS, EVENT_DIM, EVENT_CAT - 1, EVENT_RAW, 19]
+        if list(layout[:n]) != want:
+            raise RuntimeError(f"engine feature layout {list(layout[:n])} != features.py {want}")
+        self.engine = engine
+        vocab = (ctypes.c_int * len(CARD_IDS))(*CARD_IDS)
+        d = (ctypes.c_int * max(len(deck), 1))(*deck)
+        self._h = ctypes.c_void_p(engine.HsEncoderNew(vocab, len(CARD_IDS), d, len(deck)))
+        self._gn = np.zeros(GLOBAL_DIM, np.float32)
+        self._gc = np.zeros(GLOBAL_CAT, np.int64)
+        self._bn = np.zeros((N_SLOTS, BOARD_DIM), np.float32)
+        self._bc = np.zeros((N_SLOTS, BOARD_CAT), np.int64)
+        self._bm = np.zeros(N_SLOTS, bool)
+        self._out = _EncodeOut(self._gn.ctypes.data, self._gc.ctypes.data, self._bn.ctypes.data, self._bc.ctypes.data,
+                               self._bm.ctypes.data)
+        self._grow(cap)
+        self._out_ref = ctypes.byref(self._out)
+        self._ev_cap = 0
+        self._grow_events(256)
+
+    def _grow(self, cap: int) -> None:
+        self._on = np.zeros((cap, OPTION_DIM), np.float32)
+        self._oc = np.zeros((cap, OPTION_CAT), np.int64)
+        self._ch = np.zeros(cap, np.int32)
+        self._out.opt_num, self._out.opt_cat, self._out.choices = self._on.ctypes.data, self._oc.ctypes.data, self._ch.ctypes.data
+        self._out.cap = cap
+
+    def _grow_events(self, cap: int) -> None:
+        self._ev_cap = cap
+        self._raw = np.zeros((cap, EVENT_RAW), np.int32)
+        self._evn = np.zeros((cap, EVENT_DIM), np.float32)
+        self._evc = np.zeros((cap, EVENT_CAT - 1), np.int16)
+
+    def encode(self, ptr, sid: int, picks=(), history: History | None = None) -> Encoded:
+        k = len(picks)
+        arr = (ctypes.c_int * max(k, 1))(*picks)
+        n = self.engine.HsEncode(self._h, ptr, sid, arr, k, self._out_ref)
+        if n < 0:
+            if n <= -1000000:
+                raise RuntimeError(f"HsEncode: no state {sid}")
+            self._grow(-n * 2)
+            n = self.engine.HsEncode(self._h, ptr, sid, arr, k, self._out_ref)
+        ev = history.arrays() if history is not None else (None, None, None)
+        return Encoded(self._gn.copy(), self._gc.copy(), self._bn.copy(), self._bc.copy(), self._bm.copy(),
+                       self._on[:n].copy(), self._oc[:n].copy(), self._ch[:n].tolist(), *ev)
+
+    def events(self, ptr, sid: int, start: int, end: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Log entries [start, end) of a state as the player to act received them:
+        (raw [k, EVENT_RAW] int32, num [k, EVENT_DIM] float32, cat [k, EVENT_CAT - 1] int16),
+        num / cat being `History` rows without the age column."""
+        while True:
+            k = self.engine.HsEvents(self._h, ptr, sid, start, end, self._raw.ctypes.data, self._evn.ctypes.data,
+                                     self._evc.ctypes.data, self._ev_cap)
+            if k < 0:
+                raise RuntimeError(f"HsEvents: no state {sid}")
+            if k < self._ev_cap:
+                return self._raw[:k].copy(), self._evn[:k].copy(), self._evc[:k].copy()
+            self._grow_events(self._ev_cap * 4)
+
+    def __del__(self) -> None:
+        h = getattr(self, "_h", None)
+        if h is not None and h.value:
+            self.engine.HsEncoderFree(h)
+            self._h = None
+
+
+_encoders: dict[tuple[int, tuple[int, ...]], NativeEncoder] = {}
+
+
+def native_encoder(engine, deck: list[int] | None = None) -> NativeEncoder:
+    """The (cached) NativeEncoder of an engine library for an own deck list."""
+    key = (id(engine), tuple(DRAGAPULT_DECK if deck is None else deck))
+    enc = _encoders.get(key)
+    if enc is None:
+        enc = _encoders[key] = NativeEncoder(engine, list(key[1]))
+    return enc
 
 
 # ---------------------------------------------------------------------------
