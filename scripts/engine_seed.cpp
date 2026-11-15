@@ -12,6 +12,9 @@
 // std::random_device, so the build plays identically to the shipped library
 // (tests/parity/parity.py).
 //
+// It also includes engine_native.h: exports that write the network's input arrays
+// straight from the engine state (no observation JSON).
+//
 // This file is ours; the engine source it includes is competition-use-only
 // and is never committed.
 #include <cstdint>
@@ -58,3 +61,5 @@ extern "C" GAME_API StartData BattleStartSeeded(int* cards, int reverse, uint64_
     }
     return start;
 }
+
+#include "engine_native.h"
