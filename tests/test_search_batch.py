@@ -151,7 +151,7 @@ def _compare(model, game_seeds, every, limit, k=2, vec=None, bucket=None):
                 fs = fast._scores(g, worlds, n, me, turn)
                 np.testing.assert_allclose(fs, rs, atol=1e-4, err_msg=f"game {gs} turn {turn}")
                 top = lambda x: np.flatnonzero(x >= x.max() - 1e-4)[0]  # the agent's tie rule
-                assert top(fs) == top(rs)
+                assert top(fs.sum(0)) == top(rs.sum(0))
                 assert fast.rollout_steps - f0 == ref.rollout_steps - r0
                 compared += 1
     finally:
@@ -196,3 +196,32 @@ def test_act_consumes_the_same_rng_and_agrees():
         ref.close()
     assert fast.searched == ref.searched > 0
     assert fast.rollout_steps == ref.rollout_steps
+
+
+def test_gate_keeps_the_policy_move_unless_clearly_beaten():
+    agent = SearchAgent(_tiny(), k=4, gate=2.0)
+    try:
+        noisy = np.array([[0.0, 0.9], [0.0, -0.5], [0.0, 0.8], [0.0, -0.4]])  # better on average, not clearly
+        clear = np.array([[0.0, 0.5], [0.1, 0.6], [-0.1, 0.4], [0.0, 0.5]])
+        assert agent._pick(noisy) == 0 and agent.kept == 1
+        assert agent._pick(clear) == 1
+        agent.gate = None
+        assert agent._pick(noisy) == 1  # the plain search takes the best mean
+    finally:
+        agent.close()
+
+
+def test_common_coins_answer_every_flip_in_the_lookahead():
+    """With `coins`, the lookahead's flips are prompts the agent answers from each world's
+    sequence (the engine flips none of its own), and whole games still play through."""
+    agent = SearchAgent(_tiny(), k=2, seed=1, coins=True, top=3, gate=1.0)
+    other = random_agent(seed=4)
+    try:
+        for gs in (31, 32, 33):
+            with Game(D, D, seed=gs) as g:
+                while not g.done:
+                    g.select(agent.act(g) if g.to_move == 0 else other(g.obs))
+    finally:
+        agent.close()
+    assert agent.searched > 0 and agent.failed == 0
+    assert agent.coin_flips > 0

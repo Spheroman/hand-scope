@@ -44,6 +44,7 @@ from hand_scope.rl.model import PolicyNet, to_torch
 from hand_scope.rl.play import SeatView, _pending
 
 SEL_MAIN = 0
+SEL_YES_NO, CTX_COIN = 9, 46  # a coin flip, when the search runs with manual coins (option 0: heads)
 MAX_ROLLOUT = 400  # selections per rollout before it is scored as it stands
 # Greedy picks take the first option within this of the best logit. Copies of one card give
 # exactly equal logits; batching and padding move them by ~1e-6, and plain argmax would then
@@ -55,6 +56,11 @@ def _greedy(logits: torch.Tensor) -> list[int]:
     """[B, n] logits -> the first index within TIE_EPS of each row's max."""
     top = logits.max(-1, keepdim=True).values
     return (logits >= top - TIE_EPS).float().argmax(-1).cpu().tolist()
+
+
+def _is_coin(obs: dict) -> bool:
+    s = obs.get("select") or {}
+    return s.get("type") == SEL_YES_NO and s.get("context") == CTX_COIN
 
 
 def _ids(cards) -> list[int]:
@@ -246,6 +252,8 @@ class _Rollout:
     sid: int = 0
     obs: dict = field(default_factory=dict)
     picks: list[int] = field(default_factory=list)
+    col: int = 0                   # the option's column in the score matrix
+    coin: int = 0                  # coin flips answered so far (common coins)
     steps: int = 0                 # selections played after the option
     state: str = "pick"            # pick (needs decisions) / leaf (needs the value head) / done
     enc: Encoded | None = None     # the pending network pick
@@ -259,11 +267,24 @@ class SearchAgent:
     All K x options rollouts of a decision advance in lockstep: each step runs one network
     forward for every rollout waiting on a pick, and the leaves are scored by one value forward.
     `device` is where those forwards run (the model is moved there); `bucket` splits each step's
-    picks into one forward per padded option width (the default on CPU, see `_Net`)."""
+    picks into one forward per padded option width (the default on CPU, see `_Net`).
+
+    Against the luck of picking the best of several noisy means:
+      coins  common random coins: the search flips no coins of its own; each world gets one coin
+             sequence that every option's rollout answers its flips from, in order
+      top    search only the policy's `top` best options
+      gate   keep the policy's move unless the best searched option beats it by more than `gate`
+             standard errors of the paired (same-world) difference
+    The defaults (off) give the plain argmax-of-the-mean search."""
 
     def __init__(self, model: PolicyNet, mode: str = "uniform", k: int = 4, seed: int = 0,
                  belief_model: PolicyNet | None = None, deck: list[int] = DRAGAPULT_DECK,
-                 device: torch.device | str = "cpu", bucket: bool | None = None):
+                 device: torch.device | str = "cpu", bucket: bool | None = None,
+                 coins: bool = False, top: int | None = None, gate: float | None = None):
+        self.coins, self.top, self.gate = coins, top, gate
+        self.coin_rng = random.Random(seed + 7_919)  # separate, so the worlds dealt don't change
+        self._seqs: list[list[bool]] = []
+        self.coin_flips = self.kept = 0  # coin prompts answered; searches the gate kept the policy's move
         self.device = torch.device(device)
         model.to(self.device)
         if belief_model is not None:
@@ -316,17 +337,55 @@ class SearchAgent:
         if worlds is None:
             return self.net.choose(obs)
         me, turn = obs["current"]["yourIndex"], obs["current"]["turn"]
+        opts = list(range(len(s["option"])))
+        if self.top is not None or self.gate is not None:
+            opts = self._ranked(obs, opts)
+            if self.top is not None:
+                opts = opts[:self.top]
+            if len(opts) < 2:
+                return [opts[0]]
         try:
-            scores = self._scores(g, worlds, len(s["option"]), me, turn)
+            scores = self._scores(g, worlds, opts, me, turn)
         except Exception:  # a guessed world the engine rejects: fall back to the policy
             self.search.clear()
             self.failed += 1
             return self.net.choose(obs)
         self.searched += 1
-        return [int(np.flatnonzero(scores >= scores.max() - TIE_EPS)[0])]  # ties: the first, as argmax
+        return [opts[self._pick(scores)]]
 
-    def _scores(self, g: Game, worlds: list[dict], n: int, me: int, turn: int) -> np.ndarray:
-        """Sum over worlds of each option's rollout score, every rollout in lockstep."""
+    def _ranked(self, obs: dict, opts: list[int]) -> list[int]:
+        """The options, best first by the policy's logits at the real decision."""
+        kind, enc = self.view.pending(obs, [], self.deck, self.deck)
+        if kind != "choose":
+            return opts
+        with torch.no_grad():
+            logits = self.net.m(to_torch(Flat.stack([enc]).padded(), self.device))[0][0].cpu().numpy()
+        n = len(enc.choices)
+        order = sorted(range(n), key=lambda i: -float(logits[i]))  # stable: ties keep option order
+        ranked = [enc.choices[i] for i in order if enc.choices[i] >= 0]
+        return ranked + [o for o in opts if o not in ranked]
+
+    def _pick(self, scores: np.ndarray) -> int:
+        """The column to play from a [worlds, options] score matrix. Without the gate, the best
+        mean (ties: the first); with it, column 0 (the policy's move) unless the best beats it
+        by more than `gate` standard errors of the paired difference."""
+        total = scores.sum(0)
+        best = int(np.flatnonzero(total >= total.max() - TIE_EPS)[0])
+        if self.gate is None or best == 0:
+            return best
+        d = scores[:, best] - scores[:, 0]
+        se = d.std(ddof=1) / np.sqrt(len(d)) if len(d) > 1 else np.inf
+        if d.mean() > self.gate * se + 1e-9:
+            return best
+        self.kept += 1
+        return 0
+
+    def _scores(self, g: Game, worlds: list[dict], n, me: int, turn: int) -> np.ndarray:
+        """[worlds, options] rollout scores, every rollout in lockstep. `n`: the options to
+        search (a list of option indices, or a count for all of them)."""
+        opts = list(range(n)) if isinstance(n, int) else list(n)
+        if self.coins:
+            self._seqs = [[self.coin_rng.random() < 0.5 for _ in range(256)] for _ in worlds]
         facts = self.net.m.cfg.belief == "oracle_value"
         vecs = None
         if facts:
@@ -335,9 +394,9 @@ class SearchAgent:
         for wi, w in enumerate(worlds):
             if facts:
                 self.net.vec = vecs[wi]  # as the sequential search leaves it
-            sid0, _ = self.search.begin(g.search_input, **w)
-            for c in range(n):
-                r = _Rollout(wi, c)
+            sid0, _ = self.search.begin(g.search_input, **w, manual_coin=self.coins)
+            for col, c in enumerate(opts):
+                r = _Rollout(wi, c, col=col)
                 self._arrive(r, *self.search.step(sid0, [c]))
                 self._check(r, me, turn)
                 rolls.append(r)
@@ -361,9 +420,9 @@ class SearchAgent:
             for r, v in zip(leaves, vals):
                 r.score = v if r.obs["current"]["yourIndex"] == me else -v
         self.search.clear()
-        scores = np.zeros(n)
-        for r in rolls:  # world by world, as the sequential search adds them
-            scores[r.option] += r.score
+        scores = np.zeros((len(worlds), len(opts)))
+        for r in rolls:
+            scores[r.world, r.col] = r.score
         return scores
 
     @staticmethod
@@ -396,6 +455,13 @@ class SearchAgent:
     def _advance(self, r: _Rollout, me: int, turn: int) -> None:
         """Play a rollout's selections until it needs the network or stops."""
         while r.state == "pick" and r.enc is None:
+            if self.coins and not r.picks and _is_coin(r.obs):
+                seq = self._seqs[r.world]
+                heads = seq[r.coin % len(seq)]
+                r.coin += 1
+                self.coin_flips += 1
+                self._submit(r, [0 if heads else 1], me, turn)
+                continue
             kind, what = self.net.pending(r.obs, r.picks)
             if kind == "submit":
                 self._submit(r, list(what), me, turn)
@@ -422,14 +488,16 @@ class _ReferenceSearchAgent(SearchAgent):
     """The original sequential lookahead (one rollout at a time, one forward per pick at
     batch size 1). Kept as the reference the lockstep search is tested against."""
 
-    def _scores(self, g: Game, worlds: list[dict], n: int, me: int, turn: int) -> np.ndarray:
-        scores = np.zeros(n)
-        for w in worlds:
+    def _scores(self, g: Game, worlds: list[dict], n, me: int, turn: int) -> np.ndarray:
+        assert not self.coins, "the reference flips the engine's own coins"
+        opts = list(range(n)) if isinstance(n, int) else list(n)
+        scores = np.zeros((len(worlds), len(opts)))
+        for wi, w in enumerate(worlds):
             if self.net.m.cfg.belief == "oracle_value":
                 self.net.vec = self._world_facts(w, None)
             sid0, _ = self.search.begin(g.search_input, **w)
-            for c in range(n):
-                scores[c] += self._rollout(sid0, [c], me, turn)
+            for col, c in enumerate(opts):
+                scores[wi, col] = self._rollout(sid0, [c], me, turn)
             self.search.clear()
         return scores
 

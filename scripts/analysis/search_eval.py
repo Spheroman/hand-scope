@@ -5,7 +5,8 @@
 
 With SEARCH_LO / SEARCH_HI / SEARCH_OUT in the environment it plays only games [LO, HI) and writes
 {"score", "games", "stats"} to OUT (one slice of a Slurm job array; see aggregate below).
-SEARCH_DEVICE (default cpu) is where the search agent's batched forwards run.
+SEARCH_DEVICE (default cpu) is where the search agent's batched forwards run. SEARCH_COINS=1,
+SEARCH_TOP=n and SEARCH_GATE=z turn on common coins, the top-n candidates and the policy gate.
 """
 import json
 import os
@@ -24,9 +25,12 @@ def work(model, opponent, mode, k, idx, belief_model):
     from hand_scope.rl.search import SearchAgent
     m, o = M.load(model), M.load(opponent)  # the agent moves m to SEARCH_DEVICE; o stays on the CPU
     bm = M.load(belief_model) if belief_model else None
-    score, stats, t0 = 0.0, [0, 0, 0, 0], time.time()
+    score, stats, t0 = 0.0, [0, 0, 0, 0, 0], time.time()
     for i in idx:
-        agent = SearchAgent(m, mode=mode, k=k, seed=i, belief_model=bm, device=os.environ.get("SEARCH_DEVICE", "cpu"))
+        env = os.environ.get
+        agent = SearchAgent(m, mode=mode, k=k, seed=i, belief_model=bm, device=env("SEARCH_DEVICE", "cpu"),
+                            coins=env("SEARCH_COINS") == "1", top=int(env("SEARCH_TOP")) if env("SEARCH_TOP") else None,
+                            gate=float(env("SEARCH_GATE")) if env("SEARCH_GATE") else None)
         plain = policy_agent(o)
         seat = i % 2
         with Game(D, D, seed=70_000 + i // 2) as g:
@@ -34,7 +38,7 @@ def work(model, opponent, mode, k, idx, belief_model):
                 g.select(agent.act(g) if g.to_move == seat else plain(g.obs))
             r = g.result
         score += 0.5 if r == 2 else float(r == seat)
-        stats[0] += agent.searched; stats[1] += agent.decisions; stats[2] += agent.failed; stats[3] += agent.rollout_steps
+        stats[0] += agent.searched; stats[1] += agent.decisions; stats[2] += agent.failed; stats[3] += agent.rollout_steps; stats[4] += agent.kept
         agent.close()
     return score, stats, time.time() - t0
 
@@ -51,10 +55,10 @@ if __name__ == "__main__":
     n = len(games)
     if os.environ.get("SEARCH_OUT"):
         json.dump({"score": sum(r[0] for r in res), "games": n,
-                   "stats": [sum(r[1][j] for r in res) for j in range(4)]}, open(os.environ["SEARCH_OUT"], "w"))
+                   "stats": [sum(r[1][j] for r in res) for j in range(5)]}, open(os.environ["SEARCH_OUT"], "w"))
     s = sum(r[0] for r in res)
-    st = [sum(r[1][j] for r in res) for j in range(4)]
+    st = [sum(r[1][j] for r in res) for j in range(5)]
     lo, hi = wilson(s / n, n)
     print(f"{model} search[{mode}, K={k}] vs {opponent}: {s / n:.1%} [{lo:.1%}, {hi:.1%}] n={n}  "
-          f"searched {st[0]} of {st[1]} decisions, {st[2]} fell back, {st[3] / max(st[0], 1):.0f} rollout steps per search; "
+          f"searched {st[0]} of {st[1]} decisions, gate kept the policy's move {st[4]}, {st[2]} fell back, {st[3] / max(st[0], 1):.0f} rollout steps per search; "
           f"{sum(r[2] for r in res) / n:.1f} s per game-worker, wall {time.time() - t:.0f} s", flush=True)
