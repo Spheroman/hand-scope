@@ -1,0 +1,6 @@
+rules none  vs heuristic_v5:  50.1%  [49.4%, 50.8%]  n=20000  
+rules P2    vs heuristic_v5:  50.0%  [49.3%, 50.7%]  n=20000  P2 changed 2619 (0.13/game)
+rules P4    vs heuristic_v5:  49.8%  [49.1%, 50.5%]  n=20000  P4 changed 7875 (0.39/game)
+rules PA    vs heuristic_v5:  47.9%  [47.2%, 48.6%]  n=20000  PA changed 34803 (1.74/game)
+rules B2    vs heuristic_v5:  50.1%  [49.4%, 50.8%]  n=20000  B2 changed 726 (0.04/game)
+rules B4    vs heuristic_v5:  50.1%  [49.4%, 50.8%]  n=20000  B4 changed 2078 (0.10/game)

@@ -705,6 +705,26 @@ GAME_API long long HsSearchBeginNative(ApiData* data, const char* serialized, in
     return id;
 }
 
+// The seeded stream of engine_seed.cpp, for the draws that would come from std::random_device
+// (in a search: every shuffle, coin flip and random pick). HsStreamSet points those draws at a
+// stream state; HsStreamTake hands them back to the real device and returns the state they
+// left, so a caller can give each line of a search its own reproducible stream.
+GAME_API void HsStreamSet(uint64_t state) {
+    hs::stream = state;
+    hs::seeded = true;
+}
+
+// A search context draws from its own generator unless deviceRand is on; with it on, its draws
+// go through std::random_device, which here is the stream above (or the real device, unseeded).
+GAME_API void HsSearchDeviceRand(ApiData* data, int on) {
+    if (data != nullptr) data->game.config.deviceRand = on != 0;
+}
+
+GAME_API uint64_t HsStreamTake() {
+    hs::seeded = false;
+    return hs::stream;
+}
+
 // SearchStep without the JSON: returns the new search id or -error; `info` may be null.
 GAME_API long long HsSearchStepNative(ApiData* data, long long searchId, int* select, int selectCount,
                                       hs::Info* info) {
