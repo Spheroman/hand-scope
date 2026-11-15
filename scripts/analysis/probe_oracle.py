@@ -6,6 +6,8 @@ facts) over seeded, seat-alternated games:
   counter   - the card counter with memory (arm 4's estimate)
   shuffled  - the true facts of some other game's position
 Also reports how often the greedy move changes under each replacement.
+The deck follows HAND_SCOPE_DECK. With PROBE_OPP=<scripted agent> (e.g. heuristic_absol) the probed
+side plays that agent instead of the unchanged checkpoint.
 
     uv run python scripts/analysis/probe_oracle.py results/arm5a-s0/final.pt 2000 16 [modes...]
 """
@@ -19,7 +21,7 @@ MODES = ("same", "constant", "counter", "shuffled")
 
 def _agent(model, mode, pool, mean, rng, stats):
     import torch
-    from hand_scope.decks import DRAGAPULT_DECK as D
+    from hand_scope.decks import DECK as D
     from hand_scope.rl import belief as B
     from hand_scope.rl.features import Flat
     from hand_scope.rl.model import to_torch
@@ -67,7 +69,7 @@ def _agent(model, mode, pool, mean, rng, stats):
 
 
 def _play(a, b, seed):
-    from hand_scope.decks import DRAGAPULT_DECK as D
+    from hand_scope.decks import DECK as D
     from hand_scope.engine import Game
     with Game(D, D, seed=seed) as g:
         seats = (a, b)
@@ -76,7 +78,16 @@ def _play(a, b, seed):
         return g.result
 
 
+def _scripted(name, i):
+    from hand_scope.baselines import resolve
+    factory, deck = resolve(name)
+    agent = factory(deck, seed=2 * i + 1)
+    return lambda obs, g: agent(obs)
+
+
 def work(path, mode, idx, k):
+    import os
+    opp = os.environ.get("PROBE_OPP")
     import torch
     torch.set_num_threads(1)
     from hand_scope.rl import model as M
@@ -90,7 +101,7 @@ def work(path, mode, idx, k):
     stats, score = [0, 0], 0.0
     for i in idx:
         a = _agent(probed, mode, pool, mean, rng, stats)
-        b = _agent(normal, "same", None, None, rng, junk)
+        b = _agent(normal, "same", None, None, rng, junk) if not opp else _scripted(opp, i)
         seat = i % 2
         r = _play(a, b, 50_000 + i // 2) if seat == 0 else _play(b, a, 50_000 + i // 2)
         score += 0.5 if r == 2 else float(r == seat)
