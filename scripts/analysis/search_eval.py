@@ -6,7 +6,8 @@
 With SEARCH_LO / SEARCH_HI / SEARCH_OUT in the environment it plays only games [LO, HI) and writes
 {"score", "games", "stats"} to OUT (one slice of a Slurm job array; see aggregate below).
 SEARCH_DEVICE (default cpu) is where the search agent's batched forwards run. SEARCH_COINS=1,
-SEARCH_TOP=n and SEARCH_GATE=z turn on common coins, the top-n candidates and the policy gate.
+SEARCH_TOP=n and SEARCH_GATE=z turn on common coins, the top-n candidates and the policy gate;
+SEARCH_REPLY=m the two-ply search over the opponent's m best replies.
 """
 import json
 import os
@@ -30,7 +31,8 @@ def work(model, opponent, mode, k, idx, belief_model):
         env = os.environ.get
         agent = SearchAgent(m, mode=mode, k=k, seed=i, belief_model=bm, device=env("SEARCH_DEVICE", "cpu"),
                             coins=env("SEARCH_COINS") == "1", top=int(env("SEARCH_TOP")) if env("SEARCH_TOP") else None,
-                            gate=float(env("SEARCH_GATE")) if env("SEARCH_GATE") else None)
+                            gate=float(env("SEARCH_GATE")) if env("SEARCH_GATE") else None,
+                            reply=int(env("SEARCH_REPLY")) if env("SEARCH_REPLY") else None)
         plain = policy_agent(o)
         seat = i % 2
         with Game(D, D, seed=70_000 + i // 2) as g:
