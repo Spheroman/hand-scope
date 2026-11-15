@@ -69,6 +69,77 @@ DRAGAPULT_DECK: list[int] = (
 )
 assert len(DRAGAPULT_DECK) == 60
 
+# Mega Absol Box ("Absol / Audino"): Rob van de Vijver's list, 7th at Regional Nice 2026-10-17
+# (via Limitless). The mirror is the matchup picked for hand knowledge: little card selection,
+# and Claw of Darkness reveals the whole hand.
+ABSOL_CARD_IDS = {
+    # Pokemon
+    "Munkidori": 112,
+    "Mega Audino ex": 1006,
+    "Mega Absol ex": 687,
+    "Psyduck": 858,
+    "Cornerstone Mask Ogerpon ex": 117,
+    "Pecharunt ex": 141,
+    "Yveltal": 689,
+    "Latias ex": 184,
+    # Trainers — Supporters
+    "Boss's Orders": 1182,
+    "Team Rocket's Petrel": 1219,
+    "Lillie's Determination": 1227,
+    "Cyrano": 1205,
+    "Lisia's Appeal": 1204,
+    "Xerosic's Machinations": 1197,
+    # Trainers — Items
+    "Team Rocket's Transceiver": 1134,
+    "Pokégear 3.0": 1122,
+    "Special Red Card": 1413,
+    "Energy Switch": 1116,
+    "Jumbo Ice Cream": 1147,
+    "Night Stretcher": 1097,
+    "Precious Trolley": 1126,
+    "Energy Search": 1119,
+    # Trainers — Stadiums
+    "Team Rocket's Watchtower": 1256,
+    # Energy
+    "Basic {D} Energy": 7,
+    "Basic {P} Energy": 5,
+    "Basic {F} Energy": 6,
+}
+
+ABSOL_DECK: list[int] = (
+    [112] * 4    # Munkidori
+    + [1006] * 2 # Mega Audino ex
+    + [687] * 2  # Mega Absol ex
+    + [858] * 1  # Psyduck
+    + [117] * 1  # Cornerstone Mask Ogerpon ex
+    + [141] * 1  # Pecharunt ex
+    + [689] * 1  # Yveltal
+    + [184] * 1  # Latias ex
+    # Supporters
+    + [1182] * 4 # Boss's Orders
+    + [1219] * 4 # Team Rocket's Petrel
+    + [1227] * 3 # Lillie's Determination
+    + [1205] * 1 # Cyrano
+    + [1204] * 1 # Lisia's Appeal
+    + [1197] * 1 # Xerosic's Machinations
+    # Items
+    + [1134] * 4 # Team Rocket's Transceiver
+    + [1122] * 4 # Pokégear 3.0
+    + [1413] * 3 # Special Red Card
+    + [1116] * 3 # Energy Switch
+    + [1147] * 2 # Jumbo Ice Cream
+    + [1097] * 2 # Night Stretcher
+    + [1126] * 1 # Precious Trolley
+    + [1119] * 1 # Energy Search
+    # Stadiums
+    + [1256] * 2 # Team Rocket's Watchtower
+    # Energy
+    + [7] * 8    # Basic {D} Energy
+    + [5] * 2    # Basic {P} Energy
+    + [6] * 1    # Basic {F} Energy
+)
+assert len(ABSOL_DECK) == 60
+
 # The default deck from kaggle_environments/envs/cabt/cabt.py.
 SAMPLE_DECK: list[int] = (
     [721] * 2 + [722] * 4 + [723] * 4 + [1092] + [1121] * 2 + [1145] * 2
