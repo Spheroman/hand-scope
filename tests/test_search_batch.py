@@ -271,3 +271,37 @@ def test_streams_make_the_lookahead_repeatable():
         a.close()
         b.close()
     assert compared >= 4
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_two_ply_branches_at_the_opponent_move_and_takes_the_worst(native):
+    """`reply`: lines branch at the opponent's first main-phase decision, each line scores as the
+    worst of its branches (so never above the greedy reply's line in the same world), and whole
+    games play through."""
+    from hand_scope.engine import supports_native
+    if native and not supports_native():
+        pytest.skip("needs the native exports")
+    model = _tiny()
+    one = SearchAgent(model, k=2, seed=6, coins=True, native=native)
+    two = SearchAgent(copy.deepcopy(model), k=2, seed=6, coins=True, native=native, reply=3)
+    compared = 0
+    try:
+        for g in _positions(61, every=2, limit=6, model=None):
+            obs = g.obs
+            me, turn, n = obs["current"]["yourIndex"], obs["current"]["turn"], len(obs["select"]["option"])
+            worlds = Guesser("uniform", random.Random(turn)).worlds(obs, 2, D)
+            if worlds is None:
+                continue
+            one.coin_rng, two.coin_rng = random.Random(turn), random.Random(turn)
+            s1, s2 = one._scores(g, worlds, n, me, turn), two._scores(g, worlds, n, me, turn)
+            if one.streams:  # same draws: the greedy reply is one of the branches
+                assert (s2 <= s1 + 1e-4).all()
+            compared += 1
+        other = random_agent(seed=7)
+        with Game(D, D, seed=62) as g:
+            while not g.done:
+                g.select(two.act(g) if g.to_move == 0 else other(g.obs))
+    finally:
+        one.close()
+        two.close()
+    assert compared >= 3 and two.failed == 0 and two.searched > 0

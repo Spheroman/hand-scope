@@ -228,6 +228,17 @@ class _Net:
         return out
 
     @torch.no_grad()
+    def ranked(self, encs: list[Encoded], m: int, vecs: np.ndarray | None = None) -> list[list[int]]:
+        """The `m` best options (no STOP) for each decision, best first (ties: option order)."""
+        out = []
+        for i, e in enumerate(encs):
+            logits = self._forward([e], None if vecs is None else vecs[i:i + 1])[0][0].cpu().numpy()
+            order = sorted(range(len(e.choices)), key=lambda j: -float(logits[j]))
+            out.append([e.choices[j] for j in order if e.choices[j] >= 0][:m])
+        self.forwards += len(encs)
+        return out
+
+    @torch.no_grad()
     def values(self, encs: list[Encoded], vecs: np.ndarray | None = None) -> list[float]:
         """The value head's estimates for a batch of leaves, in one forward."""
         self.forwards += 1
@@ -256,6 +267,8 @@ class _Rollout:
     col: int = 0                   # the option's column in the score matrix
     coin: int = 0                  # coin flips answered so far (common coins)
     stream: int = 0                # its random stream's state (common random numbers)
+    parent: int = -1               # two-ply: the rollout this one branched from (-1: a root line)
+    branched: bool = False         # two-ply: has (or comes from) a branch at the opponent's move
     steps: int = 0                 # selections played after the option
     state: str = "pick"            # pick (needs decisions) / leaf (needs the value head) / done
     enc: Encoded | None = None     # the pending network pick
@@ -279,14 +292,17 @@ class SearchAgent:
       top    search only the policy's `top` best options
       gate   keep the policy's move unless the best searched option beats it by more than `gate`
              standard errors of the paired (same-world) difference
+    And `reply`: two-ply. At the opponent's first main-phase decision of each line, branch over
+    the policy's `reply` best options for them, and score the line by the worst branch for us
+    (the opponent is assumed to find its best of those replies in that world).
     The defaults (off) give the plain argmax-of-the-mean search."""
 
     def __init__(self, model: PolicyNet, mode: str = "uniform", k: int = 4, seed: int = 0,
                  belief_model: PolicyNet | None = None, deck: list[int] = DRAGAPULT_DECK,
                  device: torch.device | str = "cpu", bucket: bool | None = None,
                  coins: bool = False, top: int | None = None, gate: float | None = None,
-                 native: bool | None = None):
-        self.coins, self.top, self.gate = coins, top, gate
+                 native: bool | None = None, reply: int | None = None):
+        self.coins, self.top, self.gate, self.reply = coins, top, gate, reply
         self.coin_rng = random.Random(seed + 7_919)  # separate, so the worlds dealt don't change
         self._seqs: list[list[bool]] = []
         self.coin_flips = self.kept = 0  # coin prompts answered; searches the gate kept the policy's move
@@ -328,36 +344,63 @@ class SearchAgent:
             self.net.vec = B.counter_prior(obs, seat, self.deck, known=self.view.tracker.vector())
         return belief
 
-    def act(self, g: Game) -> list[int]:
-        obs = g.obs
+    def observe(self, obs: dict) -> None:
+        """Feed one observation of this seat to its memory (`act` does this itself)."""
         self.view.observe(obs)
         if self.belief_view is not None:
             self.belief_view.observe(obs)
+
+    def searchable(self, obs: dict) -> bool:
         s = obs["select"]
-        self.decisions += 1
+        return s["type"] == SEL_MAIN and len(s["option"]) >= 2 and obs["current"]["turn"] > 0
+
+    def option_scores(self, g: Game, opts: list[int] | None = None, k: int | None = None):
+        """(options, [worlds, options] scores) at the live decision (already observed), from `k`
+        worlds dealt by this agent's guesser; None if no worlds can be dealt. `opts` defaults
+        to the options `act` would search."""
+        obs = g.obs
         frame = g.current_frame() if (self.guesser.mode == "true" or self.net.m.cfg.belief in ("oracle", "oracle_value")) else None
         belief = self._root_belief(obs, frame)
         if self.net.m.cfg.belief == "oracle" and frame is not None:
             self.net.vec = B.labels(frame, obs["current"]["yourIndex"]).astype(np.float32)
-        if s["type"] != SEL_MAIN or len(s["option"]) < 2 or obs["current"]["turn"] == 0:
-            return self.net.choose(obs)
-        worlds = self.guesser.worlds(obs, self.k, self.deck, frame, self.view.tracker.vector(), belief)
+        worlds = self.guesser.worlds(obs, k or self.k, self.deck, frame, self.view.tracker.vector(), belief)
         if worlds is None:
-            return self.net.choose(obs)
+            return None
+        if opts is None:
+            opts = self.candidates(obs)
         me, turn = obs["current"]["yourIndex"], obs["current"]["turn"]
-        opts = list(range(len(s["option"])))
+        return opts, self._scores(g, worlds, opts, me, turn)
+
+    def candidates(self, obs: dict) -> list[int]:
+        """The options `act` searches: all, or the policy's `top` best (ranked when gated)."""
+        opts = list(range(len(obs["select"]["option"])))
         if self.top is not None or self.gate is not None:
             opts = self._ranked(obs, opts)
             if self.top is not None:
                 opts = opts[:self.top]
-            if len(opts) < 2:
-                return [opts[0]]
+        return opts
+
+    def act(self, g: Game) -> list[int]:
+        obs = g.obs
+        self.observe(obs)
+        self.decisions += 1
+        if not self.searchable(obs):
+            if self.net.m.cfg.belief == "oracle":  # its input is the true facts, also unsearched
+                self.net.vec = B.labels(g.current_frame(), obs["current"]["yourIndex"]).astype(np.float32)
+            elif self.net.m.cfg.belief in ("net", "counter"):
+                self._root_belief(obs, None)
+            return self.net.choose(obs)
+        if self.top is not None and len(self.candidates(obs)) < 2:
+            return [self.candidates(obs)[0]]
         try:
-            scores = self._scores(g, worlds, opts, me, turn)
+            out = self.option_scores(g)
         except Exception:  # a guessed world the engine rejects: fall back to the policy
             self.search.clear()
             self.failed += 1
             return self.net.choose(obs)
+        if out is None:
+            return self.net.choose(obs)
+        opts, scores = out
         self.searched += 1
         return [opts[self._pick(scores)]]
 
@@ -416,6 +459,19 @@ class SearchAgent:
         for r in rolls:
             self._advance(r, me, turn)
         while True:
+            forks = [i for i, r in enumerate(rolls) if r.state == "fork"]
+            if forks:
+                encs = [rolls[i].enc for i in forks]
+                for i, top in zip(forks, self.net.ranked(encs, self.reply, self._rows(vecs, [rolls[i] for i in forks]))):
+                    r = rolls[i]
+                    r.state, r.enc = "split", None
+                    for c in top:
+                        kid = _Rollout(r.world, r.option, col=r.col, stream=r.stream, steps=r.steps,
+                                       parent=i, branched=True)
+                        self._submit_from(kid, r.sid, [c], me, turn)
+                        rolls.append(kid)
+                        self._advance(kid, me, turn)
+                continue
             wait = [r for r in rolls if r.enc is not None]
             if not wait:
                 break
@@ -434,9 +490,14 @@ class SearchAgent:
             for r, v in zip(leaves, vals):
                 r.score = v if self._state(r)[2] == me else -v
         self.search.clear()
+        for i in range(len(rolls) - 1, -1, -1):  # kids come after their parent: fold back to front
+            r = rolls[i]
+            if r.state == "split":
+                r.score = min(k.score for k in rolls[i + 1:] if k.parent == i)
         scores = np.zeros((len(worlds), len(opts)))
         for r in rolls:
-            scores[r.world, r.col] = r.score
+            if r.parent < 0:
+                scores[r.world, r.col] = r.score
         return scores
 
     @staticmethod
@@ -479,6 +540,17 @@ class SearchAgent:
         elif t >= turn + 2 and you == me:
             r.state = "leaf"
 
+    def _submit_from(self, r: _Rollout, sid: int, choice: list[int], me: int, turn: int) -> None:
+        self._step_into(r, sid, choice)
+        r.steps += 1
+        self.rollout_steps += 1
+        self._check(r, me, turn)
+
+    def _opp_main(self, r: _Rollout, me: int) -> bool:
+        if self.native:
+            return r.info.select_type == SEL_MAIN and r.info.your_index != me
+        return r.obs["select"]["type"] == SEL_MAIN and r.obs["current"]["yourIndex"] != me
+
     def _submit(self, r: _Rollout, choice: list[int], me: int, turn: int) -> None:
         self._step_into(r, r.sid, choice)
         r.steps += 1
@@ -499,6 +571,9 @@ class SearchAgent:
                 kind, what = search_pending(self.search, r.sid, r.picks, self.deck, info=r.info)
             else:
                 kind, what = self.net.pending(r.obs, r.picks)
+            if kind == "choose" and self.reply and not r.branched and not r.picks and self._opp_main(r, me):
+                r.state, r.enc = "fork", what  # two-ply: branch over the opponent's best replies
+                return
             if kind == "submit":
                 self._submit(r, list(what), me, turn)
             elif kind == "forced":
