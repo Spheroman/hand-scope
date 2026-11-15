@@ -27,3 +27,16 @@ def test_unknown_deck_is_rejected():
 def test_a_checkpoint_from_another_deck_is_refused():
     out = _run("from hand_scope.rl import model as M; M.load('results/arm1-ptr-s0/final.pt')", "absol")
     assert out.returncode != 0 and "HAND_SCOPE_DECK" in out.stderr
+
+
+def test_native_matches_json_on_the_absol_deck():
+    """The native encodings, tracker, counter and labels agree with the JSON path on Absol games,
+    and so do whole training rollouts, with the process set to the Absol deck."""
+    from hand_scope.engine import supports_native, supports_seed
+    if not (supports_seed() and supports_native()):
+        pytest.skip("needs the native source build")
+    code = ("import sys; sys.path.insert(0, 'tests'); import test_native as T; from hand_scope.decks import ABSOL_DECK;"
+            "assert sum(T._lockstep('heuristic_absol', 100 * s + 7, ABSOL_DECK) for s in range(2)) > 200;"
+            "T.test_play_games_native_matches_json('counter')")
+    out = _run(code, "absol")
+    assert out.returncode == 0, out.stderr[-2000:]
