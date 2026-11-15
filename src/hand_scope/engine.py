@@ -90,6 +90,15 @@ def lib(src: str | os.PathLike | None = None) -> ctypes.CDLL:
         l.Select.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.c_int]
         l.VisualizeData.restype = ctypes.c_char_p
         l.VisualizeData.argtypes = [ctypes.c_void_p]
+        # Determinized search (agent side): see `Search`.
+        IntP = ctypes.POINTER(ctypes.c_int)
+        l.AgentStart.restype = ctypes.c_void_p
+        l.SearchBegin.restype = ctypes.c_char_p
+        l.SearchBegin.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, IntP, IntP, IntP, IntP, IntP, IntP, ctypes.c_int]
+        l.SearchStep.restype = ctypes.c_char_p
+        l.SearchStep.argtypes = [ctypes.c_void_p, ctypes.c_longlong, IntP, ctypes.c_int]
+        l.SearchEnd.argtypes = [ctypes.c_void_p]
+        l.SearchRelease.argtypes = [ctypes.c_void_p, ctypes.c_longlong]
         _libs[src] = l
     return _libs[src]
 
@@ -184,6 +193,70 @@ class Game:
             self._ptr = None
 
     def __enter__(self) -> Game:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        self.close()
+
+
+def _ints(xs) -> ctypes.Array:
+    xs = list(xs)
+    return (ctypes.c_int * max(len(xs), 1))(*xs)
+
+
+class Search:
+    """The engine's determinized search, as an agent would use it.
+
+    `begin` takes a game's serialized state (`Game.search_input`, the acting
+    player's view) plus a guess for every card that player can't see: its own
+    deck order and prizes, and the opponent's deck order, prizes, hand and
+    face-down Active (during setup). The engine fills the hidden zones with
+    those cards, and the search knows nothing else: what it simulates is the
+    guessed world. `step` plays a selection from any stored state and returns
+    a new state, so one `begin` can branch into many lines. Each state is
+    (search_id, observation), the observation in the usual format for the
+    player to act. Coin flips are random (the agent context seeds its RNG
+    from std::random_device), unless `manual_coin` makes them selections.
+    `clear` frees every stored state; call it between decisions.
+    """
+
+    def __init__(self, engine: ctypes.CDLL | None = None):
+        self.engine = engine or lib()
+        self._ptr = self.engine.AgentStart()
+
+    def _result(self, raw: bytes) -> tuple[int, dict]:
+        out = json.loads(raw)
+        if out["error"]:
+            raise EngineError(f"search error {out['error']}")
+        st = out["state"]
+        return st["searchId"], st["observation"]
+
+    def begin(self, search_input: bytes, my_deck, my_prize, opp_deck, opp_prize, opp_hand,
+              opp_active=(), manual_coin: bool = False) -> tuple[int, dict]:
+        e = self.engine
+        return self._result(e.SearchBegin(self._ptr, search_input, len(search_input), _ints(my_deck), _ints(my_prize),
+                                          _ints(opp_deck), _ints(opp_prize), _ints(opp_hand), _ints(opp_active),
+                                          int(manual_coin)))
+
+    def step(self, search_id: int, choice: list[int]) -> tuple[int, dict]:
+        return self._result(self.engine.SearchStep(self._ptr, search_id, _ints(choice), len(choice)))
+
+    def release(self, search_id: int) -> None:
+        self.engine.SearchRelease(self._ptr, search_id)
+
+    def clear(self) -> None:
+        self.engine.SearchEnd(self._ptr)
+
+    def close(self) -> None:
+        if self._ptr is not None:
+            self.engine.SearchEnd(self._ptr)
+            self.engine.BattleFinish(self._ptr)
+            self._ptr = None
+
+    def __enter__(self) -> Search:
         return self
 
     def __exit__(self, *exc) -> None:

@@ -1,0 +1,59 @@
+"""A SearchAgent (rl/search.py) against a plain greedy policy, over seeded, seat-alternated games
+(game i: seed 70_000 + i // 2, the search agent in seat i % 2).
+
+    uv run python scripts/analysis/search_eval.py MODEL.pt OPPONENT.pt MODE K GAMES WORKERS [BELIEF_MODEL.pt]
+
+With SEARCH_LO / SEARCH_HI / SEARCH_OUT in the environment it plays only games [LO, HI) and writes
+{"score", "games", "stats"} to OUT (one slice of a Slurm job array; see aggregate below).
+"""
+import json
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+
+
+def work(model, opponent, mode, k, idx, belief_model):
+    import torch
+    torch.set_num_threads(1)
+    from hand_scope.decks import DRAGAPULT_DECK as D
+    from hand_scope.engine import Game
+    from hand_scope.rl import model as M
+    from hand_scope.rl.play import policy_agent
+    from hand_scope.rl.search import SearchAgent
+    m, o = M.load(model), M.load(opponent)
+    bm = M.load(belief_model) if belief_model else None
+    score, stats, t0 = 0.0, [0, 0, 0, 0], time.time()
+    for i in idx:
+        agent = SearchAgent(m, mode=mode, k=k, seed=i, belief_model=bm)
+        plain = policy_agent(o)
+        seat = i % 2
+        with Game(D, D, seed=70_000 + i // 2) as g:
+            while not g.done:
+                g.select(agent.act(g) if g.to_move == seat else plain(g.obs))
+            r = g.result
+        score += 0.5 if r == 2 else float(r == seat)
+        stats[0] += agent.searched; stats[1] += agent.decisions; stats[2] += agent.failed; stats[3] += agent.rollout_steps
+        agent.close()
+    return score, stats, time.time() - t0
+
+
+if __name__ == "__main__":
+    from hand_scope.stats import wilson
+    model, opponent, mode, k, n, w = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6])
+    belief_model = sys.argv[7] if len(sys.argv) > 7 else None
+    t = time.time()
+    lo_g, hi_g = int(os.environ.get("SEARCH_LO", 0)), int(os.environ.get("SEARCH_HI", n))
+    games = list(range(lo_g, hi_g))
+    with ProcessPoolExecutor(w) as ex:
+        res = list(ex.map(work, [model] * w, [opponent] * w, [mode] * w, [k] * w, [games[j::w] for j in range(w)], [belief_model] * w))
+    n = len(games)
+    if os.environ.get("SEARCH_OUT"):
+        json.dump({"score": sum(r[0] for r in res), "games": n,
+                   "stats": [sum(r[1][j] for r in res) for j in range(4)]}, open(os.environ["SEARCH_OUT"], "w"))
+    s = sum(r[0] for r in res)
+    st = [sum(r[1][j] for r in res) for j in range(4)]
+    lo, hi = wilson(s / n, n)
+    print(f"{model} search[{mode}, K={k}] vs {opponent}: {s / n:.1%} [{lo:.1%}, {hi:.1%}] n={n}  "
+          f"searched {st[0]} of {st[1]} decisions, {st[2]} fell back, {st[3] / max(st[0], 1):.0f} rollout steps per search; "
+          f"{sum(r[2] for r in res) / n:.1f} s per game-worker, wall {time.time() - t:.0f} s", flush=True)
