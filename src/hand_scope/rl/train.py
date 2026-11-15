@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from hand_scope.decks import DRAGAPULT_DECK
+from hand_scope.decks import DECK, DECK_NAME
 from hand_scope.engine import supports_seed
 from hand_scope.rl import belief as B
 from hand_scope.rl import model as M
@@ -43,6 +43,13 @@ from hand_scope.rl.features import Flat
 from hand_scope.rl.ppo import PPOConfig, gae, update
 from hand_scope.rl.workers import SELF, EvalGame, RolloutGame, WorkerPool, weights_bytes
 from hand_scope.stats import wilson
+
+
+def default_eval_opponents() -> list[str]:
+    """The scripted opponents that play this process's deck (HAND_SCOPE_DECK)."""
+    from hand_scope.decks import BASELINES, DECK_NAME
+    rand, heur = BASELINES[DECK_NAME]
+    return [rand, heur or latest_heuristic()]
 
 
 def latest_heuristic() -> str:
@@ -61,7 +68,7 @@ class TrainConfig:
     snapshot_every: int = 10
     eval_every: int = 10
     eval_games: int = 200
-    eval_opponents: list[str] = field(default_factory=lambda: ["random", latest_heuristic()])
+    eval_opponents: list[str] = field(default_factory=lambda: default_eval_opponents())
     self_play: float = 0.0  # fraction of games against the current policy itself
     overlap: bool = True  # collect the next rollout during the update (policy lag of one update)
     pfsp_power: float = 2.0
@@ -126,7 +133,7 @@ class Trainer:
 
     def _snapshot(self) -> None:
         path = self.dir / "pool" / f"it{self.iteration:05d}.pt"
-        M.save(path, self.model, iteration=self.iteration, deck=DRAGAPULT_DECK)
+        M.save(path, self.model, iteration=self.iteration, deck=DECK)
         self.pool.append({"path": str(path), "iteration": self.iteration, "score": 0.5})
 
     def _sample_opponents(self, n: int) -> list[str]:
@@ -253,7 +260,8 @@ class Trainer:
         torch.save({
             "model": {k: v.cpu() for k, v in self.model.state_dict().items()},
             "config": asdict(self.cfg.model),
-            "deck": DRAGAPULT_DECK,
+            "deck": DECK,
+            "deck_name": DECK_NAME,
             "optimizer": self.opt.state_dict(),
             "iteration": self.iteration,
             "steps": self.steps,

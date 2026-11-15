@@ -293,6 +293,10 @@ def save(path, model: PolicyNet, **extra) -> None:
 
 def load(path, device: str = "cpu") -> PolicyNet:
     ckpt = torch.load(path, map_location=device, weights_only=False)
+    deck = ckpt.get("deck")
+    if deck is not None and tuple(sorted(set(deck))) != F.CARD_IDS:
+        raise ValueError(f"{path} was trained on another deck (card types {len(set(deck))}); this process "
+                         f"encodes {len(F.CARD_IDS)} types: set HAND_SCOPE_DECK to the checkpoint's deck")
     model = PolicyNet(ModelConfig.from_dict(ckpt["config"])).to(device)
     model.load_state_dict(ckpt["model"])
     model.eval()

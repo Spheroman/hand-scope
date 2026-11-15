@@ -27,7 +27,7 @@ from collections import Counter
 
 import numpy as np
 
-from hand_scope.decks import DRAGAPULT_DECK
+from hand_scope.decks import DECK
 from hand_scope.rl.features import CARD_IDS
 
 N_TYPES = len(CARD_IDS)
@@ -56,7 +56,7 @@ def labels_from_ids(hand: list[int], prize: list[int]) -> np.ndarray:
     return out
 
 
-def public_unseen(frame: dict, seat: int, deck: list[int] = DRAGAPULT_DECK) -> Counter:
+def public_unseen(frame: dict, seat: int, deck: list[int] = DECK) -> Counter:
     """Copies of each card the opponent of `seat` holds out of sight (hand, prizes or deck), by
     public bookkeeping: its deck list minus its discard pile, its cards in play (Pokémon,
     pre-evolutions, attached Energy and Tools) and its Stadium."""
@@ -71,7 +71,7 @@ def public_unseen(frame: dict, seat: int, deck: list[int] = DRAGAPULT_DECK) -> C
     return Counter(deck) - Counter(public)
 
 
-def game_public_unseen(g, seat: int, deck: list[int] = DRAGAPULT_DECK) -> Counter:
+def game_public_unseen(g, seat: int, deck: list[int] = DECK) -> Counter:
     """`public_unseen` for a native `Game` (or a `Search` state via `g.public`)."""
     return Counter(deck) - Counter(g.public(1 - seat))
 
@@ -152,7 +152,7 @@ class HandTracker:
         return out
 
 
-def counter_prior(frame: dict, seat: int, deck: list[int] = DRAGAPULT_DECK,
+def counter_prior(frame: dict, seat: int, deck: list[int] = DECK,
                   known: np.ndarray | None = None) -> np.ndarray:
     """[N_BELIEF] float32: the card counter's probabilities for the same facts as `labels`.
     With `known` (a `HandTracker.vector()`), those copies are in the hand for certain and
@@ -167,7 +167,7 @@ def counter_prior(frame: dict, seat: int, deck: list[int] = DRAGAPULT_DECK,
                     opp["deckCount"], known)
 
 
-def game_counter_prior(g, seat: int, deck: list[int] = DRAGAPULT_DECK, known: np.ndarray | None = None) -> np.ndarray:
+def game_counter_prior(g, seat: int, deck: list[int] = DECK, known: np.ndarray | None = None) -> np.ndarray:
     """`counter_prior` for a native `Game`: the same numbers, read from the engine state."""
     o = 1 - seat
     return _counter(game_public_unseen(g, seat, deck), g.info.hand_count[o], g.info.prize_count[o],

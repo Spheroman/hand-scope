@@ -7,7 +7,7 @@ from functools import cache
 import torch
 
 from hand_scope.agents import Agent
-from hand_scope.decks import DRAGAPULT_DECK
+from hand_scope.decks import DECK, DRAGAPULT_DECK
 from hand_scope.rl import model as M
 from hand_scope.rl.play import policy_agent
 
@@ -27,5 +27,5 @@ def checkpoint_deck(path: str) -> list[int]:
     return list(_deck(path))
 
 
-def checkpoint_agent(path: str, deck: list[int] = DRAGAPULT_DECK, seed: int | None = None, greedy: bool = True) -> Agent:
+def checkpoint_agent(path: str, deck: list[int] = DECK, seed: int | None = None, greedy: bool = True) -> Agent:
     return policy_agent(_model(path), deck, greedy=greedy, seed=seed)
