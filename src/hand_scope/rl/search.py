@@ -83,9 +83,14 @@ def _fit(pool: list[int], n: int, rng: random.Random) -> list[int] | None:
 
 
 class Guesser:
-    def __init__(self, mode: str, rng: random.Random, belief_model: PolicyNet | None = None):
+    def __init__(self, mode: str, rng: random.Random, belief_model: PolicyNet | None = None,
+                 own_rng: random.Random | None = None):
+        """`own_rng` deals our own deck and prizes (default: `rng`). Give two guessers the same
+        `own_rng` seed and they deal the same own-deck worlds whatever their mode, so a comparison
+        between modes is paired on our side of every world."""
         assert mode in ("true", "uniform", "counter", "belief")
         self.mode, self.rng, self.belief_model = mode, rng, belief_model
+        self.own_rng = own_rng or rng
 
     def worlds(self, obs: dict, k: int, deck: list[int], frame: dict | None = None,
                known: np.ndarray | None = None, belief: np.ndarray | None = None) -> list[dict] | None:
@@ -98,7 +103,7 @@ class Guesser:
             return None  # a face-down Active (setup): not searched
         out = []
         for _ in range(k):
-            own = _fit(_own_unseen(obs, deck), n_deck + n_prize, self.rng)
+            own = _fit(_own_unseen(obs, deck), n_deck + n_prize, self.own_rng)
             pool = list(B.public_unseen(obs, me, deck).elements())
             if own is None:
                 return None
@@ -312,7 +317,9 @@ class SearchAgent:
             belief_model.to(self.device)
         self.net, self.deck, self.k = _Net(model, deck, self.device, bucket), deck, k
         self.rng = random.Random(seed)
-        self.guesser = Guesser(mode, self.rng)
+        # Own-deck deals from their own stream: agents with one seed deal the same own-deck worlds
+        # whatever their guess mode (paired comparisons between modes).
+        self.guesser = Guesser(mode, self.rng, own_rng=random.Random(seed * 1_000_003 + 17))
         self.view = SeatView(model, tracker=True)  # history / tracker / counter for the real decisions
         self.belief_model = belief_model
         self.belief_view = SeatView(belief_model) if belief_model is not None else None

@@ -1,5 +1,6 @@
 """A SearchAgent (rl/search.py) against a plain greedy policy, over seeded, seat-alternated games
-(game i: seed 70_000 + i // 2, the search agent in seat i % 2).
+(game i: seed 70_000 + i // 2, the search agent in seat i % 2). The deck follows HAND_SCOPE_DECK.
+OUT also gets the per-game scores (for paired comparisons between runs on the same games).
 
     uv run python scripts/analysis/search_eval.py MODEL.pt OPPONENT.pt MODE K GAMES WORKERS [BELIEF_MODEL.pt]
 
@@ -19,14 +20,14 @@ from concurrent.futures import ProcessPoolExecutor
 def work(model, opponent, mode, k, idx, belief_model):
     import torch
     torch.set_num_threads(1)
-    from hand_scope.decks import DRAGAPULT_DECK as D
+    from hand_scope.decks import DECK as D
     from hand_scope.engine import Game
     from hand_scope.rl import model as M
     from hand_scope.rl.play import policy_agent
     from hand_scope.rl.search import SearchAgent
     m, o = M.load(model), M.load(opponent)  # the agent moves m to SEARCH_DEVICE; o stays on the CPU
     bm = M.load(belief_model) if belief_model else None
-    score, stats, t0 = 0.0, [0, 0, 0, 0, 0], time.time()
+    score, stats, t0, per_game = 0.0, [0, 0, 0, 0, 0], time.time(), {}
     for i in idx:
         env = os.environ.get
         agent = SearchAgent(m, mode=mode, k=k, seed=i, belief_model=bm, device=env("SEARCH_DEVICE", "cpu"),
@@ -39,10 +40,11 @@ def work(model, opponent, mode, k, idx, belief_model):
             while not g.done:
                 g.select(agent.act(g) if g.to_move == seat else plain(g.obs))
             r = g.result
-        score += 0.5 if r == 2 else float(r == seat)
+        per_game[i] = 0.5 if r == 2 else float(r == seat)
+        score += per_game[i]
         stats[0] += agent.searched; stats[1] += agent.decisions; stats[2] += agent.failed; stats[3] += agent.rollout_steps; stats[4] += agent.kept
         agent.close()
-    return score, stats, time.time() - t0
+    return score, stats, time.time() - t0, per_game
 
 
 if __name__ == "__main__":
@@ -57,7 +59,8 @@ if __name__ == "__main__":
     n = len(games)
     if os.environ.get("SEARCH_OUT"):
         json.dump({"score": sum(r[0] for r in res), "games": n,
-                   "stats": [sum(r[1][j] for r in res) for j in range(5)]}, open(os.environ["SEARCH_OUT"], "w"))
+                   "stats": [sum(r[1][j] for r in res) for j in range(5)],
+                   "per_game": {str(i): v for r in res for i, v in r[3].items()}}, open(os.environ["SEARCH_OUT"], "w"))
     s = sum(r[0] for r in res)
     st = [sum(r[1][j] for r in res) for j in range(5)]
     lo, hi = wilson(s / n, n)

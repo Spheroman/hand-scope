@@ -305,3 +305,19 @@ def test_two_ply_branches_at_the_opponent_move_and_takes_the_worst(native):
         one.close()
         two.close()
     assert compared >= 3 and two.failed == 0 and two.searched > 0
+
+
+def test_modes_with_one_seed_deal_the_same_own_deck_worlds():
+    """Paired comparisons between guess modes: our own deck and prizes are dealt from their own
+    stream, so agents with one seed deal identical own-deck worlds in every mode."""
+    with Game(D, D, seed=71) as g:
+        while not (g.obs["select"]["type"] == SEL_MAIN and g.obs["current"]["turn"] > 2):
+            g.select(random_agent(seed=1)(g.obs))
+        obs, frame = g.obs, g.current_frame()
+        deals = []
+        for mode in ("true", "uniform", "counter"):
+            a = SearchAgent(_tiny(), mode=mode, k=3, seed=9)
+            w = a.guesser.worlds(obs, 3, D, frame, np.zeros(B.N_TYPES))
+            deals.append([(x["my_deck"], x["my_prize"]) for x in w])
+            a.close()
+    assert deals[0] == deals[1] == deals[2]
