@@ -9,6 +9,12 @@ everything the acting player can't see, and for every legal option in every worl
      if the game ended).
 It plays the option with the best mean score. Every other decision is the model's greedy policy.
 
+All K x options rollouts of a decision run in lockstep (`SearchAgent._scores`): every step
+encodes each rollout waiting on a pick and runs them through the network together, and the
+leaves get one batched value forward. `_ReferenceSearchAgent` is the original one-rollout-at-a-
+time search, kept as the reference the lockstep search is tested against (tests/test_search_batch.py).
+Greedy picks break ties (within TIE_EPS) towards the first option, so batching can't change them.
+
 Guess modes, for the opponent's hidden cards (our own deck order and prizes are always a uniform
 split of the cards we can't see):
   true     the real hand and prizes (the deck order still shuffled): an upper bound
@@ -25,6 +31,7 @@ from __future__ import annotations
 
 import random
 from collections import Counter
+from dataclasses import dataclass, field
 
 import numpy as np
 import torch
@@ -32,12 +39,22 @@ import torch
 from hand_scope.decks import DRAGAPULT_DECK
 from hand_scope.engine import Game, Search
 from hand_scope.rl import belief as B
-from hand_scope.rl.features import Flat, encode
+from hand_scope.rl.features import Encoded, Flat, encode
 from hand_scope.rl.model import PolicyNet, to_torch
 from hand_scope.rl.play import SeatView, _pending
 
 SEL_MAIN = 0
 MAX_ROLLOUT = 400  # selections per rollout before it is scored as it stands
+# Greedy picks take the first option within this of the best logit. Copies of one card give
+# exactly equal logits; batching and padding move them by ~1e-6, and plain argmax would then
+# pick a different copy (a different search line) depending on the batch.
+TIE_EPS = 1e-4
+
+
+def _greedy(logits: torch.Tensor) -> list[int]:
+    """[B, n] logits -> the first index within TIE_EPS of each row's max."""
+    top = logits.max(-1, keepdim=True).values
+    return (logits >= top - TIE_EPS).float().argmax(-1).cpu().tolist()
 
 
 def _ids(cards) -> list[int]:
@@ -120,24 +137,46 @@ class Guesser:
 
 
 class _Net:
-    """One model's greedy policy and value on raw observations, with a fixed belief input."""
+    """One model's greedy policy and value on raw observations, with a fixed belief input.
 
-    def __init__(self, model: PolicyNet, deck: list[int]):
-        self.m, self.deck = model, deck
+    `pending` and `leaf` are the only places an observation turns into network input; a
+    different observation format (e.g. engine-side exports of `Encoded`) swaps in there."""
+
+    def __init__(self, model: PolicyNet, deck: list[int], device: torch.device | str = "cpu",
+                 bucket: bool | None = None):
+        self.m, self.deck, self.device = model, deck, torch.device(device)
+        # Batched picks: one forward per padded option width (CPU: padding is real compute) or
+        # one forward for the whole batch (GPU: launches are what cost).
+        self.bucket = self.device.type == "cpu" if bucket is None else bucket
         self.vec: np.ndarray | None = None  # the fixed belief input for this lookahead
+        self.forwards = 0  # batched forwards (picks and leaf values)
 
-    def _batch(self, encs) -> dict:
+    def pending(self, obs: dict, picks: list[int]) -> tuple[str, object]:
+        """("submit", picks) / ("forced", option) / ("choose", Encoded) for a rollout seat
+        (no event history: the lookahead's seats remember nothing)."""
+        return _pending(obs, picks, self.deck)
+
+    def leaf(self, obs: dict) -> Encoded:
+        """The input for the value head at a leaf."""
+        return encode(obs, (), self.deck)
+
+    def _batch(self, encs, vecs: np.ndarray | None = None) -> dict:
+        """`vecs`: one belief vector per row, else `self.vec` for every row."""
         b = Flat.stack(encs).padded()
         mode = self.m.cfg.belief
-        if mode in ("counter", "oracle", "oracle_value") and self.vec is not None:
-            b["belief_input"] = np.repeat(self.vec[None].astype(np.float32), len(encs), 0)
+        if mode in ("counter", "oracle", "oracle_value"):
+            if vecs is not None:
+                b["belief_input"] = np.asarray(vecs, np.float32)
+            elif self.vec is not None:
+                b["belief_input"] = np.repeat(self.vec[None].astype(np.float32), len(encs), 0)
         return b
 
-    def _forward(self, encs):
-        b = to_torch(self._batch(encs))
-        if self.m.cfg.belief == "net" and self.vec is not None:
+    def _forward(self, encs, vecs: np.ndarray | None = None):
+        b = to_torch(self._batch(encs, vecs), self.device)
+        if self.m.cfg.belief == "net" and (vecs is not None or self.vec is not None):
             real = self.m.belief_net
-            q = torch.from_numpy(np.clip(self.vec, 1e-4, 1 - 1e-4).astype(np.float32))[None]
+            v = np.asarray(vecs) if vecs is not None else self.vec[None]
+            q = torch.from_numpy(np.clip(v, 1e-4, 1 - 1e-4).astype(np.float32)).to(self.device)
             fixed = (torch.log(q) - torch.log1p(-q)).expand(len(encs), -1)
             self.m.belief_net = _Const(fixed)
             try:
@@ -150,14 +189,14 @@ class _Net:
     def choose(self, obs: dict) -> list[int]:
         picks: list[int] = []
         while True:
-            kind, what = _pending(obs, picks, self.deck)
+            kind, what = self.pending(obs, picks)
             if kind == "submit":
                 return list(what)
             if kind == "forced":
                 picks.append(what)
                 continue
             logits, _, _ = self._forward([what])
-            c = what.choices[int(logits.argmax(-1))]
+            c = what.choices[_greedy(logits)[0]]
             if c < 0:
                 return picks
             picks.append(c)
@@ -165,7 +204,28 @@ class _Net:
     @torch.no_grad()
     def value(self, obs: dict) -> float:
         """The value head's estimate for the player to act at `obs`."""
-        return float(self._forward([encode(obs, (), self.deck)])[1][0])
+        return float(self._forward([self.leaf(obs)])[1][0])
+
+    @torch.no_grad()
+    def picks(self, encs: list[Encoded], vecs: np.ndarray | None = None) -> list[int]:
+        """The greedy choice (an option index, or -1 for STOP) for each decision: one forward,
+        or with `bucket` one per padded option width."""
+        groups: dict[int, list[int]] = {}
+        for i, e in enumerate(encs):
+            groups.setdefault(-(-len(e.choices) // 8) if self.bucket else 0, []).append(i)
+        out = [0] * len(encs)
+        for idx in groups.values():
+            sub = [encs[i] for i in idx]
+            for i, e, a in zip(idx, sub, _greedy(self._forward(sub, None if vecs is None else vecs[idx])[0])):
+                out[i] = e.choices[a]
+        self.forwards += len(groups)
+        return out
+
+    @torch.no_grad()
+    def values(self, encs: list[Encoded], vecs: np.ndarray | None = None) -> list[float]:
+        """The value head's estimates for a batch of leaves, in one forward."""
+        self.forwards += 1
+        return self._forward(encs, vecs)[1].cpu().tolist()
 
 
 class _Const(torch.nn.Module):
@@ -177,13 +237,38 @@ class _Const(torch.nn.Module):
         return self.logits
 
 
+@dataclass
+class _Rollout:
+    """One (world, option) line of a lockstep lookahead."""
+
+    world: int
+    option: int
+    sid: int = 0
+    obs: dict = field(default_factory=dict)
+    picks: list[int] = field(default_factory=list)
+    steps: int = 0                 # selections played after the option
+    state: str = "pick"            # pick (needs decisions) / leaf (needs the value head) / done
+    enc: Encoded | None = None     # the pending network pick
+    score: float = 0.0             # for the searching player
+
+
 class SearchAgent:
     """Plays like the model, except main-phase decisions, which it decides by lookahead.
-    Call `act(game)` with the live Game (it reads `search_input`, and the true frame in mode "true")."""
+    Call `act(game)` with the live Game (it reads `search_input`, and the true frame in mode "true").
+
+    All K x options rollouts of a decision advance in lockstep: each step runs one network
+    forward for every rollout waiting on a pick, and the leaves are scored by one value forward.
+    `device` is where those forwards run (the model is moved there); `bucket` splits each step's
+    picks into one forward per padded option width (the default on CPU, see `_Net`)."""
 
     def __init__(self, model: PolicyNet, mode: str = "uniform", k: int = 4, seed: int = 0,
-                 belief_model: PolicyNet | None = None, deck: list[int] = DRAGAPULT_DECK):
-        self.net, self.deck, self.k = _Net(model, deck), deck, k
+                 belief_model: PolicyNet | None = None, deck: list[int] = DRAGAPULT_DECK,
+                 device: torch.device | str = "cpu", bucket: bool | None = None):
+        self.device = torch.device(device)
+        model.to(self.device)
+        if belief_model is not None:
+            belief_model.to(self.device)
+        self.net, self.deck, self.k = _Net(model, deck, self.device, bucket), deck, k
         self.rng = random.Random(seed)
         self.guesser = Guesser(mode, self.rng)
         self.view = SeatView(model, tracker=True)  # history / tracker / counter for the real decisions
@@ -202,14 +287,14 @@ class SearchAgent:
             kind, enc = self.belief_view.pending(obs, [], self.deck, self.deck)
             if kind == "choose":
                 with torch.no_grad():
-                    _, _, h = self.belief_model(to_torch(Flat.stack([enc]).padded()))
-                    belief = torch.sigmoid(self.belief_model.belief_logits(h))[0].numpy()
+                    _, _, h = self.belief_model(to_torch(Flat.stack([enc]).padded(), self.device))
+                    belief = torch.sigmoid(self.belief_model.belief_logits(h))[0].cpu().numpy()
         if mode == "net":
             kind, enc = self.view.pending(obs, [], self.deck, self.deck)
             if kind == "choose":
                 with torch.no_grad():
-                    _, _, h = self.net.m(to_torch(Flat.stack([enc]).padded()))
-                    self.net.vec = torch.sigmoid(self.net.m.belief_logits(h))[0].numpy()
+                    _, _, h = self.net.m(to_torch(Flat.stack([enc]).padded(), self.device))
+                    self.net.vec = torch.sigmoid(self.net.m.belief_logits(h))[0].cpu().numpy()
         elif mode == "counter":
             self.net.vec = B.counter_prior(obs, seat, self.deck, known=self.view.tracker.vector())
         return belief
@@ -231,21 +316,93 @@ class SearchAgent:
         if worlds is None:
             return self.net.choose(obs)
         me, turn = obs["current"]["yourIndex"], obs["current"]["turn"]
-        scores = np.zeros(len(s["option"]))
         try:
-            for w in worlds:
-                if self.net.m.cfg.belief == "oracle_value":
-                    self.net.vec = self._world_facts(w, obs)
-                sid0, _ = self.search.begin(g.search_input, **w)
-                for c in range(len(s["option"])):
-                    scores[c] += self._rollout(sid0, [c], me, turn)
-                self.search.clear()
+            scores = self._scores(g, worlds, len(s["option"]), me, turn)
         except Exception:  # a guessed world the engine rejects: fall back to the policy
             self.search.clear()
             self.failed += 1
             return self.net.choose(obs)
         self.searched += 1
-        return [int(scores.argmax())]
+        return [int(np.flatnonzero(scores >= scores.max() - TIE_EPS)[0])]  # ties: the first, as argmax
+
+    def _scores(self, g: Game, worlds: list[dict], n: int, me: int, turn: int) -> np.ndarray:
+        """Sum over worlds of each option's rollout score, every rollout in lockstep."""
+        facts = self.net.m.cfg.belief == "oracle_value"
+        vecs = None
+        if facts:
+            vecs = [self._world_facts(w, None) for w in worlds]
+        rolls: list[_Rollout] = []
+        for wi, w in enumerate(worlds):
+            if facts:
+                self.net.vec = vecs[wi]  # as the sequential search leaves it
+            sid0, _ = self.search.begin(g.search_input, **w)
+            for c in range(n):
+                r = _Rollout(wi, c)
+                self._arrive(r, *self.search.step(sid0, [c]))
+                self._check(r, me, turn)
+                rolls.append(r)
+        for r in rolls:
+            self._advance(r, me, turn)
+        while True:
+            wait = [r for r in rolls if r.enc is not None]
+            if not wait:
+                break
+            choices = self.net.picks([r.enc for r in wait], self._rows(vecs, wait))
+            for r, c in zip(wait, choices):
+                r.enc = None
+                if c < 0:
+                    self._submit(r, list(r.picks), me, turn)
+                else:
+                    r.picks.append(c)
+                self._advance(r, me, turn)
+        leaves = [r for r in rolls if r.state == "leaf"]
+        if leaves:
+            vals = self.net.values([self.net.leaf(r.obs) for r in leaves], self._rows(vecs, leaves))
+            for r, v in zip(leaves, vals):
+                r.score = v if r.obs["current"]["yourIndex"] == me else -v
+        self.search.clear()
+        scores = np.zeros(n)
+        for r in rolls:  # world by world, as the sequential search adds them
+            scores[r.option] += r.score
+        return scores
+
+    @staticmethod
+    def _rows(vecs, rolls):
+        return None if vecs is None else np.stack([vecs[r.world] for r in rolls])
+
+    @staticmethod
+    def _arrive(r: _Rollout, sid: int, obs: dict) -> None:
+        r.sid, r.obs, r.picks = sid, obs, []
+
+    @staticmethod
+    def _check(r: _Rollout, me: int, turn: int) -> None:
+        """Stop a rollout that has reached its end (the rule of `_ReferenceSearchAgent._rollout`):
+        the selection cap (scored as it stands), a finished game, or the agent's next turn."""
+        cur = r.obs["current"]
+        if r.steps >= MAX_ROLLOUT:
+            r.state = "leaf"
+        elif cur["result"] >= 0:
+            r.state = "done"
+            r.score = 0.0 if cur["result"] == 2 else (1.0 if cur["result"] == me else -1.0)
+        elif cur["turn"] >= turn + 2 and cur["yourIndex"] == me:
+            r.state = "leaf"
+
+    def _submit(self, r: _Rollout, choice: list[int], me: int, turn: int) -> None:
+        self._arrive(r, *self.search.step(r.sid, choice))
+        r.steps += 1
+        self.rollout_steps += 1
+        self._check(r, me, turn)
+
+    def _advance(self, r: _Rollout, me: int, turn: int) -> None:
+        """Play a rollout's selections until it needs the network or stops."""
+        while r.state == "pick" and r.enc is None:
+            kind, what = self.net.pending(r.obs, r.picks)
+            if kind == "submit":
+                self._submit(r, list(what), me, turn)
+            elif kind == "forced":
+                r.picks.append(what)
+            else:
+                r.enc = what
 
     def _world_facts(self, w, obs) -> np.ndarray:
         """The 50 belief facts of a guessed world (for a value head that reads the true facts)."""
@@ -256,6 +413,25 @@ class SearchAgent:
                 if cid in pos:
                     out[z * B.N_TYPES + pos[cid]] = 1
         return out
+
+    def close(self) -> None:
+        self.search.close()
+
+
+class _ReferenceSearchAgent(SearchAgent):
+    """The original sequential lookahead (one rollout at a time, one forward per pick at
+    batch size 1). Kept as the reference the lockstep search is tested against."""
+
+    def _scores(self, g: Game, worlds: list[dict], n: int, me: int, turn: int) -> np.ndarray:
+        scores = np.zeros(n)
+        for w in worlds:
+            if self.net.m.cfg.belief == "oracle_value":
+                self.net.vec = self._world_facts(w, None)
+            sid0, _ = self.search.begin(g.search_input, **w)
+            for c in range(n):
+                scores[c] += self._rollout(sid0, [c], me, turn)
+            self.search.clear()
+        return scores
 
     def _rollout(self, sid: int, choice: list[int], me: int, turn: int) -> float:
         sid, o = self.search.step(sid, choice)
@@ -269,6 +445,3 @@ class SearchAgent:
             self.rollout_steps += 1
         v = self.net.value(o)
         return v if o["current"]["yourIndex"] == me else -v
-
-    def close(self) -> None:
-        self.search.close()
