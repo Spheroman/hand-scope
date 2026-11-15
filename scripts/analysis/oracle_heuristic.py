@@ -11,6 +11,13 @@ heuristic_v5's own. Each variant plays plain heuristic_v5 over seeded, seat-alte
      nothing it is meant to deny (no Boss's Orders, Drakloak or Dragapult ex, or Energy its
      Dragapult line is missing); played as heuristic_v5 would otherwise.
   C  Crushing Hammer: among the opponent's Energy, discard a type its hand can't replace first.
+  D  play around Boss's Orders: don't play Fezandipiti ex or Meowth ex from hand when the opponent
+     holds Boss's Orders and has 2 or fewer prizes left (a gusted KO on that 2-prizer wins it).
+  N  the same caution without the oracle: whenever the opponent has 2 or fewer prizes left.
+  P2 / P4 / PA  conservative, no oracle: don't play Fezandipiti ex / Meowth ex while neither is in
+     play, when the opponent has <= 2 / <= 4 prizes left / ever.
+  B2 / B4  the same, only when the opponent also holds Boss's Orders (oracle).
+Variants are given as space-separated rule sets; a set like "B4" or "A+C" combines rules.
 
     uv run python scripts/analysis/oracle_heuristic.py GAMES WORKERS [variants...]   # e.g. A B C ABC
 """
@@ -44,11 +51,21 @@ def _hand_matters(hand, opp):
     return bool(h & missing)
 
 
-CHANGED = {"A": 0, "B": 0, "C": 0, "decisions": 0}
+CHANGED = {k: 0 for k in ("A", "B", "C", "D", "N", "P2", "P4", "PA", "B2", "B4", "decisions")}
+
+
+def rule_set(rules: str) -> set[str]:
+    """'ABC' -> {A, B, C}; 'B4+A' -> {B4, A}; 'P2' -> {P2}."""
+    if not rules:
+        return set()
+    if "+" in rules or rules in CHANGED:
+        return set(rules.split("+"))
+    return set(rules)
 
 
 def oracle_agent(rules, seed):
     _load()
+    rules = rule_set(rules)
     base = H.heuristic_agent(H.DRAGAPULT_DECK, seed=seed)
 
     def act(obs, frame):
@@ -104,6 +121,32 @@ def oracle_agent(rules, seed):
 
         choice = base(obs)
 
+        # D / N: don't bench a 2-prize ex into a game-winning Boss's Orders KO
+        for rule in ("D", "N"):
+            if rule in rules and s["type"] == H.SEL_MAIN and len(choice) == 1:
+                o = options[choice[0]]
+                if o["type"] == H.OPT_PLAY and H._hand_ids(obs)[o["index"]] in (H.FEZANDIPITI_EX, H.MEOWTH_EX) \
+                        and len(opp.get("prize") or []) <= 2 and (rule == "N" or H.BOSS_ORDERS in hand):
+                    keep = [i for i in range(len(options)) if i != choice[0]]
+                    obs2 = copy.copy(obs)
+                    obs2["select"] = dict(s, option=[options[i] for i in keep])
+                    CHANGED[rule] += 1
+                    return [keep[base(obs2)[0]]]
+
+        # P* / B*: conservative with 2-prize ex while none is in play
+        for rule, limit, oracle in (("P2", 2, False), ("P4", 4, False), ("PA", 6, False), ("B2", 2, True), ("B4", 4, True)):
+            if rule in rules and s["type"] == H.SEL_MAIN and len(choice) == 1:
+                o = options[choice[0]]
+                mine = players[me_i]
+                in_play = any(p["id"] in (H.FEZANDIPITI_EX, H.MEOWTH_EX) for p in H._board(mine))
+                if o["type"] == H.OPT_PLAY and H._hand_ids(obs)[o["index"]] in (H.FEZANDIPITI_EX, H.MEOWTH_EX) \
+                        and not in_play and len(opp.get("prize") or []) <= limit and (not oracle or H.BOSS_ORDERS in hand):
+                    keep = [i for i in range(len(options)) if i != choice[0]]
+                    obs2 = copy.copy(obs)
+                    obs2["select"] = dict(s, option=[options[i] for i in keep])
+                    CHANGED[rule] += 1
+                    return [keep[base(obs2)[0]]]
+
         # B: veto a disruption play into a hand that holds nothing that matters
         if "B" in rules and s["type"] == H.SEL_MAIN and len(choice) == 1:
             o = options[choice[0]]
@@ -151,5 +194,5 @@ if __name__ == "__main__":
             s = sum(r[0] for r in res)
             ch = {k: sum(r[1][k] for r in res) for k in res[0][1]}
             lo, hi = wilson(s / n, n)
-            fired = ", ".join(f"{k} changed {ch[k]} ({ch[k] / n:.2f}/game)" for k in rules)
+            fired = ", ".join(f"{k} changed {ch[k]} ({ch[k] / n:.2f}/game)" for k in sorted(rule_set(rules)) if k in ch)
             print(f"rules {v:5} vs heuristic_v5: {s / n:6.1%}  [{lo:.1%}, {hi:.1%}]  n={n}  {fired}", flush=True)
