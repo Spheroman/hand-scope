@@ -1,0 +1,10 @@
+== runs/absol-arm5-opttok-s0/it500.pt vs unchanged checkpoint
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+constant  probed side wins  52.1%  [49.9%, 54.3%]  n=2000  greedy move changed in 3.24% of 158885 choices
+counter   probed side wins  51.0%  [48.8%, 53.2%]  n=2000  greedy move changed in 2.66% of 158080 choices
+shuffled  probed side wins  49.5%  [47.4%, 51.7%]  n=2000  greedy move changed in 3.96% of 160152 choices
+== runs/absol-arm5-opttok-s0/it500.pt vs heuristic_absol
+same      probed side wins  16.0%  [14.5%, 17.7%]  n=2000
+constant  probed side wins  15.8%  [14.3%, 17.5%]  n=2000  greedy move changed in 3.43% of 95134 choices
+counter   probed side wins  15.8%  [14.3%, 17.5%]  n=2000  greedy move changed in 2.85% of 94830 choices
+shuffled  probed side wins  16.4%  [14.9%, 18.1%]  n=2000  greedy move changed in 4.11% of 95297 choices
