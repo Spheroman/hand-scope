@@ -335,3 +335,78 @@ def test_trainer_with_oracle(tmp_path, mode):
     Trainer(cfg, log=lambda *_: None).run()
     rows = [json.loads(line) for line in (tmp_path / "run" / "metrics.jsonl").read_text().splitlines()]
     assert rows[-1]["iteration"] == 2 and "eval/random" in rows[-1]
+
+
+@pytest.mark.parametrize("mode", ["oracle", "counter", "net"])
+def test_belief_to_options_feeds_the_option_tokens(mode):
+    """With the flag, the belief reaches the logits even with the global-token path cut; without
+    it, it does not. A flag model whose option projection is zero is the old model exactly."""
+    torch.manual_seed(0)
+    extra = dict(belief_d=32, belief_layers=1) if mode == "net" else {}
+    old = M.PolicyNet(M.ModelConfig(**SMALL, belief=mode, **extra)).eval()
+    new = M.PolicyNet(M.ModelConfig(**SMALL, belief=mode, belief_to_options=True, **extra)).eval()
+    assert not hasattr(old, "belief_opt")
+    assert set(new.state_dict()) - set(old.state_dict()) == {"belief_opt.weight", "belief_opt.bias"}
+    missing, unexpected = new.load_state_dict(old.state_dict(), strict=False)
+    assert set(missing) == {"belief_opt.weight", "belief_opt.bias"} and not unexpected
+    for m in (old, new):
+        torch.nn.init.normal_(m.policy[-1].weight, std=0.5)  # the policy head starts at zero
+    new.policy.load_state_dict(old.policy.state_dict())
+
+    b = M.to_torch(_batch_with(old).padded())
+    rng = np.random.default_rng(0)
+    other = dict(b)
+    if mode == "net":
+        assert "belief_input" not in b
+    else:
+        if mode == "oracle":  # the true facts come from the engine frame; any [0, 1] vector does here
+            b["belief_input"] = torch.from_numpy(rng.random((len(b["opt_mask"]), B.N_BELIEF), dtype=np.float32))
+            other = dict(b)
+        assert b["belief_input"].shape == (len(b["opt_mask"]), B.N_BELIEF)
+        other["belief_input"] = torch.from_numpy(rng.random(b["belief_input"].shape, dtype=np.float32))
+
+    def run(m, batch, bias=0.0):
+        with torch.no_grad():
+            if mode == "net":
+                m.belief_net.out[-1].bias.add_(bias)
+            out = m(batch)
+            if mode == "net":
+                m.belief_net.out[-1].bias.sub_(bias)
+        return out
+
+    swap = 3.0 if mode == "net" else 0.0
+    with torch.no_grad():
+        torch.nn.init.zeros_(new.belief_opt.weight)
+        torch.nn.init.zeros_(new.belief_opt.bias)
+    lo, vo, _ = run(old, b)
+    ln, vn, _ = run(new, b)
+    assert ln.shape == lo.shape == b["opt_mask"].shape and vn.shape == (len(lo),)
+    assert torch.equal(lo, ln) and torch.equal(vo, vn)
+
+    # Cut the global-token path: only the option tokens can carry the belief now.
+    with torch.no_grad():
+        for m in (old, new):
+            torch.nn.init.zeros_(m.belief_in.weight)
+        torch.nn.init.normal_(new.belief_opt.weight, std=0.5)
+    fin = b["opt_mask"]
+    assert torch.allclose(run(old, b)[0][fin], run(old, other, swap)[0][fin])
+    l1, l2 = run(new, b)[0], run(new, other, swap)[0]
+    assert torch.isfinite(l1[fin]).all() and torch.isinf(l1[~fin]).all()
+    assert not torch.allclose(l1[fin], l2[fin])
+
+
+def test_belief_to_options_config():
+    assert not M.ModelConfig().belief_to_options
+    assert not M.ModelConfig.from_dict({"d": 128, "belief": "oracle"}).belief_to_options
+    for mode in ("none", "aux", "input", "oracle_value"):
+        with pytest.raises(ValueError):
+            M.ModelConfig(belief=mode, belief_to_options=True)
+
+
+def test_old_oracle_checkpoint_unchanged():
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "results" / "arm5a-s0" / "final.pt"
+    if not path.exists():
+        pytest.skip("no committed arm 5a checkpoint")
+    model = M.load(path)
+    assert model.cfg.belief == "oracle" and not model.cfg.belief_to_options and not hasattr(model, "belief_opt")

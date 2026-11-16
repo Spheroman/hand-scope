@@ -1,0 +1,14 @@
+iters          absol-arm5-base-s0    absol-arm5-opttok-s0           absol-arm5-s0
+   1-100                    79.5%                   83.4%                   82.8%
+ 101-200                    94.5%                   96.4%                   96.7%
+ 201-300                    95.8%                   97.0%                   95.9%
+ 301-400                    97.8%                   97.7%                   97.3%
+ 401-500                    97.0%                   99.6%                   97.8%
+ 501-600                    97.3%                   99.5%                   98.5%
+ 601-700                    96.8%                   97.1%                   99.9%
+ 701-800                    97.0%                   98.4%                  100.0%
+ 801-900                    98.0%                   99.6%                   99.8%
+ 901-1000                   98.9%                   99.8%                   99.9%
+absol-arm5-base-s0: mean over its 901-1000: 98.9% (10 evals of 200 games)
+absol-arm5-opttok-s0: mean over its 901-1000: 99.8% (10 evals of 200 games)
+absol-arm5-s0: mean over its 901-1000: 99.9% (10 evals of 200 games)

@@ -31,6 +31,13 @@ runs default to 0 and give the history to the belief net instead.
     them, so the trained policy plays real matches. At play time, without an
     oracle, the value head gets zeros (its output is not used to choose moves).
 
+With `belief_to_options` (net, counter and oracle only), the belief input is also projected,
+by its own linear layer, and added to every option token before the encoder. Without it the
+option tokens, whose outputs are the logits, see the belief only by attending to the global
+token; with it the belief sits in each option's own residual stream, so every layer's
+per-token feed-forward can combine it with what the option is (an option x belief interaction
+with no attention step in between), while the global token keeps its copy for the value head.
+
 With `pointer` (the default for new runs), positions carry no meaning, as at a
 real table: board tokens know only whose Pokémon it is and whether it is active,
 option features that are only indices (hand, deck or bench position, place in
@@ -72,12 +79,15 @@ class ModelConfig:
     belief_d: int = 64  # belief net ("net") width
     belief_layers: int = 2
     belief_events: int = F.N_EVENTS  # public events the belief net reads
+    belief_to_options: bool = False  # also add the belief input to every option token (net/counter/oracle)
 
     def __post_init__(self) -> None:
         if self.belief not in BELIEF_MODES:
             raise ValueError(f"belief must be one of {BELIEF_MODES}, not {self.belief!r}")
         if self.events < 0 or self.belief_events < 0:
             raise ValueError("events must be >= 0")
+        if self.belief_to_options and self.belief not in BELIEF_INPUT:
+            raise ValueError(f"belief_to_options needs a belief input mode {BELIEF_INPUT}, not {self.belief!r}")
 
     @staticmethod
     def from_dict(d: dict) -> ModelConfig:
@@ -203,6 +213,8 @@ class PolicyNet(nn.Module):
             self.belief_head = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, N_BELIEF))
         if cfg.belief in BELIEF_INPUT or cfg.belief == "oracle_value":
             self.belief_in = nn.Linear(N_BELIEF, d)
+        if cfg.belief_to_options:
+            self.belief_opt = nn.Linear(N_BELIEF, d)  # its own projection, added to each option token
         if cfg.belief == "net":
             self.belief_net = BeliefNet(cfg)
         self._belief_logits: torch.Tensor | None = None
@@ -246,6 +258,8 @@ class PolicyNet(nn.Module):
             else:
                 p = b["belief_input"]
             glob = glob + self.belief_in(p.to(glob.dtype))
+            if self.cfg.belief_to_options:
+                opts = opts + self.belief_opt(p.to(opts.dtype))[:, None]
 
         tokens = [glob[:, None], board, opts]
         valid = [torch.ones_like(b["board_mask"][:, :1]), b["board_mask"], b["opt_mask"]]
