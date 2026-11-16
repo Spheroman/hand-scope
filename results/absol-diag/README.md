@@ -58,3 +58,53 @@ the frozen features they are slightly worse than zeros: the overfitting cost of 
 size of the shuffled control's, minus at most about 0.001 nats of signal. The frozen public model is
 already within 0.018 nats of the ceiling. The counter helps only the weak raw model, which suggests the
 public deck bookkeeping it encodes is something the raw features lack, not hand information.
+
+## 2b. Fair next-action prediction: no option list (`scripts/analysis/next_action_fair.py`)
+
+The predictor never sees the actor's options or anything else only the actor sees. Its input is the
+*observer's own* encoding at the actor's decision: the actor's observation with `yourIndex` flipped
+to the observer, the observer's hand filled in from the engine, the actor's hand blanked, the looking
+zone emptied, and a dummy selection with no options. On 143 positions this equals the encoding built
+from the full-information frame.
+
+Targets:
+- **card:** the card type played from hand, or "no card from hand"; 27 classes.
+- **category:** 10 coarse classes.
+- **turn:** at the first main-phase decision of each turn (after the draw), the multi-hot set of card
+  types that leave the hand that turn, played or attached; 26 labels.
+
+Setup: 2000 seeded games per label policy. Arm 1 vs arm 1 (sampled) gives 128,079 decisions and
+43,287 turns. heuristic_absol vs heuristic_absol gives 90,498 decisions and 23,131 turns. The split is
+by game, 70/10/20. Each scorer is an MLP 2×128 over [features, context]. The predictions are an
+ensemble of 3 init seeds, and the per-seed numbers are in the JSON. CIs are game-clustered bootstraps.
+For `turn` the score is BCE plus micro average precision (200 resamples).
+
+Test-set log-loss / accuracy (turn: BCE / AP). Columns: (a) public, (b) + true hand and prize facts,
+(c) + counter, (s) + shuffled facts.
+
+| labels | scorer | target | (a) | (b) | (c) | (s) |
+|---|---|---|---|---|---|---|
+| arm 1 | frozen | card | 1.391 / 58.3% | 0.489 / 81.8% | 1.236 / 62.4% | 1.441 / 57.1% |
+| arm 1 | frozen | category | 1.180 / 55.4% | 0.549 / 80.0% | 1.086 / 59.4% | 1.233 / 53.6% |
+| arm 1 | frozen | turn | 0.165 / 0.391 | 0.075 / 0.852 | 0.146 / 0.522 | 0.168 / 0.372 |
+| arm 1 | raw | card | 1.321 / 59.2% | 0.497 / 81.8% | 1.229 / 62.3% | 1.333 / 58.9% |
+| arm 1 | raw | category | 1.164 / 56.0% | 0.593 / 78.0% | 1.109 / 58.3% | 1.176 / 55.3% |
+| arm 1 | raw | turn | 0.162 / 0.401 | 0.081 / 0.832 | 0.149 / 0.501 | 0.164 / 0.393 |
+| heuristic | frozen | card | 1.225 / 61.2% | 0.335 / 88.1% | 1.093 / 65.0% | 1.287 / 59.4% |
+| heuristic | frozen | category | 1.122 / 55.0% | 0.447 / 83.9% | 1.047 / 59.8% | 1.195 / 52.4% |
+| heuristic | frozen | turn | 0.202 / 0.437 | 0.083 / 0.897 | 0.184 / 0.536 | 0.206 / 0.419 |
+| heuristic | raw | card | 1.100 / 64.3% | 0.277 / 90.9% | 1.047 / 66.0% | 1.117 / 64.1% |
+| heuristic | raw | category | 1.031 / 60.4% | 0.411 / 85.7% | 1.020 / 60.9% | 1.060 / 58.8% |
+| heuristic | raw | turn | 0.199 / 0.452 | 0.089 / 0.884 | 0.188 / 0.520 | 0.201 / 0.443 |
+
+The paired deltas with CIs, and the early (engine turn ≤ 4) vs later split, are in
+`next_action_fair_{arm1,heuristic}.txt` / `.json`. Every b−a CI excludes 0 by a wide margin; for
+example, frozen arm 1 card b−a is −0.902 [−0.920, −0.883]. The gain is similar early and later.
+
+How much of a turn's play the starting hand could explain: 75.4% (arm 1) and 69.4% (heuristic) of
+the cards leaving the hand in a turn already had a copy in hand at the turn's first main-phase
+decision. The rest were drawn or searched during the turn.
+
+Without the option list, the true hand carries a lot of signal about the opponent's next move. The
+card counter recovers only a small part of it: about 15% of the card log-loss gap for arm 1. The
+earlier null (2) was an artefact of the option list naming the playable hand.
