@@ -38,7 +38,7 @@ PROMPTS = {
 
 
 def agent_label(name: str) -> str:
-    """Short display name: ppo:results/arm1-s1/final.pt -> arm1-s1/final."""
+    """Short display name: ppo:results/arm1-ptr-s0/final.pt -> arm1-ptr-s0/final."""
     if name.startswith("ppo:"):
         path = name.removeprefix("ppo:").rstrip("/")
         parts = path.split("/")
