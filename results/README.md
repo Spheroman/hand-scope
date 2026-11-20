@@ -9,7 +9,6 @@
 | `arm1-ptr-s*` | arm 1, no belief, the pointer model. **The baseline.** |
 | `arm2-s*`, `arm3-s*`, `arm4-s*`, `arm5a-s0` | belief arms 2–5a (Dragapult); all use the pointer model |
 | `arm1-ev-s0`, `arm2-ev-s0` | arms 1 and 2 with 32 event tokens in the policy (not used later) |
-| `arm1-slot-s*` | **superseded**: arm 1 with the old slot-embedding model, from before PR #4. The pointer arm 1 beats them about 62%, so an arm compared against these looks about 10 points better than it is. |
 
 ## Write-ups
 
@@ -23,3 +22,11 @@
 | `absol-opttok/` | Absol: the belief fed into every option token |
 
 The Absol folders other than `absol-mirror/` arrive with PR #15.
+
+## `legacy/`: not part of the experiment
+
+`legacy/arm1-slot-s0` and `legacy/arm1-slot-s1` are arm 1 trained with the original slot-embedding model, from before
+the pointer model (PR #4). They are kept for one reason: they support the methods choice of the pointer model, which
+beats them 62% and 53% head to head (see `arm1-ptr-s0/README.md`). `tests/test_model.py` also loads them, to check that
+pre-pointer checkpoints still load. Never use them as a baseline: every arm in the study uses the pointer model, so a
+comparison against these measures the pointer change, not the arm.

@@ -102,7 +102,7 @@ def test_config_defaults_and_legacy():
 
 @pytest.mark.parametrize("run", ["arm1-slot-s0", "arm1-slot-s1"])
 def test_committed_checkpoints_still_load(run, tmp_path):
-    path = ROOT / "results" / run / "final.pt"
+    path = ROOT / "results" / "legacy" / run / "final.pt"
     model = M.load(path)
     assert not model.cfg.pointer
     obs = bench_position()
