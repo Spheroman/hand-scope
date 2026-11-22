@@ -329,6 +329,12 @@ class SearchAgent:
         self.streams = coins and self.native and hasattr(self.search.engine, "HsStreamSet")
         self.searched = self.decisions = self.failed = 0
         self.rollout_steps = 0
+        # What the latest `act` did, for analysis (scripts/play.py saves it); never read here.
+        # {"outcome": "policy" | "single_candidate" | "failed" | "no_worlds" | "searched"} and,
+        # when searched: "opts" (the candidate options, the policy's move first when ranked),
+        # "scores" ([worlds, options] rollout scores), "picked" (the column played) and "kept"
+        # (the gate kept the policy's move over a better-scoring option).
+        self.last_decision: dict | None = None
 
     def _root_belief(self, obs, frame):
         """The belief input at this decision (for the guesser in mode "belief" and for models that take one)."""
@@ -391,6 +397,7 @@ class SearchAgent:
         obs = g.obs
         self.observe(obs)
         self.decisions += 1
+        self.last_decision = {"outcome": "policy"}
         if not self.searchable(obs):
             if self.net.m.cfg.belief == "oracle":  # its input is the true facts, also unsearched
                 self.net.vec = B.labels(g.current_frame(), obs["current"]["yourIndex"]).astype(np.float32)
@@ -398,18 +405,25 @@ class SearchAgent:
                 self._root_belief(obs, None)
             return self.net.choose(obs)
         if self.top is not None and len(self.candidates(obs)) < 2:
+            self.last_decision = {"outcome": "single_candidate"}
             return [self.candidates(obs)[0]]
         try:
             out = self.option_scores(g)
         except Exception:  # a guessed world the engine rejects: fall back to the policy
             self.search.clear()
             self.failed += 1
+            self.last_decision = {"outcome": "failed"}
             return self.net.choose(obs)
         if out is None:
+            self.last_decision = {"outcome": "no_worlds"}
             return self.net.choose(obs)
         opts, scores = out
         self.searched += 1
-        return [opts[self._pick(scores)]]
+        kept = self.kept
+        col = self._pick(scores)
+        self.last_decision = {"outcome": "searched", "opts": list(opts), "scores": np.asarray(scores).tolist(),
+                              "picked": col, "kept": self.kept > kept}
+        return [opts[col]]
 
     def _ranked(self, obs: dict, opts: list[int]) -> list[int]:
         """The options, best first by the policy's logits at the real decision."""
