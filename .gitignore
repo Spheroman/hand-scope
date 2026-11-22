@@ -24,3 +24,6 @@ engine-src/
 
 # recorded games for the viewer (scripts/record_games.py)
 replays/
+
+# games played against the bots by hand (scripts/play.py)
+human_games/

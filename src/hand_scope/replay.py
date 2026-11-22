@@ -16,7 +16,13 @@ from collections import Counter
 ENERGY = {2: "R", 5: "P", 7: "D"}
 AREA = {1: "deck", 2: "hand", 3: "discard pile", 4: "active spot", 5: "bench", 6: "prizes", 12: "revealed cards"}
 # Attack names the frames don't carry; anything else shows as the attacker's attack #id.
-ATTACKS = {153: "Jet Headbutt", 154: "Phantom Dive", 323: "Itchy Pollen"}
+ATTACKS = {
+    150: "Petty Grudge", 151: "Bite", 152: "Dragon Headbutt", 153: "Jet Headbutt", 154: "Phantom Dive",
+    323: "Itchy Pollen",
+    # Mega Absol Box (names from baselines/heuristic_absol.py)
+    141: "Mind Bend", 148: "Demolish", 184: "Outburst", 243: "Eon Blade", 994: "Terminal Period",
+    997: "Clutch", 998: "Dark Feather", 1237: "Ram", 1453: "Kaleidowaltz", 1454: "Ear Force",
+}
 # Energy costs, shown with the name ({C} is paid by any Energy).
 ATTACK_COSTS = {153: "{C}", 154: "{R}{P}", 323: "no Energy"}
 PROMPTS = {
@@ -39,6 +45,8 @@ PROMPTS = {
 
 def agent_label(name: str) -> str:
     """Short display name: ppo:results/arm1-s1/final.pt -> arm1-s1/final."""
+    if name.startswith("search:"):
+        return agent_label("ppo:" + name.removeprefix("search:")) + " + lookahead"
     if name.startswith("ppo:"):
         path = name.removeprefix("ppo:").rstrip("/")
         parts = path.split("/")
@@ -179,7 +187,11 @@ def _events(logs: list[dict], name: _Names, who: list[str]) -> list[str]:
     def flush():
         nonlocal draws, drawer
         if draws:
-            out.append(f"{who[drawer]} draws {', '.join(draws)}")
+            known = [d for d in draws if d is not None]
+            hidden = len(draws) - len(known)  # draws an observation keeps face down
+            if hidden:
+                known.append(f"{hidden} card{'s' if hidden > 1 else ''}" if not known else f"{hidden} hidden")
+            out.append(f"{who[drawer]} draws {', '.join(known)}")
         draws, drawer = [], None
 
     for e in logs or []:
@@ -188,7 +200,7 @@ def _events(logs: list[dict], name: _Names, who: list[str]) -> list[str]:
             if drawer is not None and drawer != pi:
                 flush()
             drawer = pi
-            draws.append(name(e.get("cardId")))
+            draws.append(name(e["cardId"]) if e.get("cardId") is not None else None)
             continue
         flush()
         p = who[pi] if pi is not None else ""
@@ -230,6 +242,8 @@ def _events(logs: list[dict], name: _Names, who: list[str]) -> list[str]:
         elif t == "HasBasicPokemon":
             if not e.get("hasBasicPokemon"):
                 out.append(f"{p} has no Basic Pokémon and reveals their hand (mulligan)")
+        elif t == "Coin":
+            out.append(f"{p} flips a coin: {'heads' if e.get('head') else 'tails'}")
         elif t == "Result":
             continue
         else:

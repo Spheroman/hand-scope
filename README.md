@@ -147,6 +147,82 @@ side (with its hand) and flipped. The address keeps the game and step (`#game=17
 moment. Opened on its own, the viewer takes game files dropped onto it. Recorded games
 go to `replays/`, which is gitignored.
 
+## Playing against a bot
+
+```sh
+uv run python scripts/play.py                       # opens http://127.0.0.1:8765/
+uv run python scripts/play.py --bot heuristic_v5    # a different default bot
+```
+
+`scripts/play.py` serves `viewer/play.html` on localhost. Pick a bot (any arena agent, any
+`results/*/final.pt`, or `search:<checkpoint>`), your seat and optionally a seed, then press
+New game. Both sides play the bot's deck. `hand_scope.human.HumanGame` is the game logic,
+usable without the page.
+
+- **What you see** is what your seat can see: your hand, the bot's hand as face-down cards,
+  both prize piles face down, both discard piles (click "Discard N"), and the public game log
+  (the bot's draws and face-down moves stay hidden). When the game ends, the bot's hand and
+  all prizes turn face up.
+- **Playing.** Click a highlighted card on the board: a card with one move plays it, one with
+  several opens a menu, and an Energy or evolution card from your hand then asks for the
+  Pokémon. The list on the right has every option too (and the only way to pick from your deck
+  or discard pile), naming the Pokémon each acts on and where it is ("Drakloak (Bench 1)").
+  Keys 1–9 pick options, Enter confirms a multi-card choice, Esc cancels.
+- **The bot's turn** plays back one move at a time (Bot speed: slow to instant; Space skips).
+- **Flag** (F) a bad move, with a note: see Saved games below.
+- **Undo** (U) goes back to your previous decision. It needs seeded games: the game restarts
+  from its seed and replays every move before that decision, the bot's from its record.
+
+The default bot, `search:results/arm1-ptr-s0/final.pt`, is the strongest one: `SearchAgent`
+(the lookahead in `rl/search.py`) on arm 1, with round 3's best settings from
+[`results/lookahead`](results/lookahead/README.md): 4 worlds dealt uniformly from the unseen
+cards (it doesn't look at your hand), common random numbers, the policy's top 3 options and
+the 2-standard-error gate. That beat the plain policy 58.9% of the time. It thinks for up to
+about a second per main-phase move.
+
+### Saved games
+
+Every game is saved as it is played, to `human_games/` in the main checkout (a worktree's
+own folder can be deleted with it; `--save-dir` to change, `--no-save` to turn off;
+gitignored): one gzipped JSON file per game, rewritten after each of your moves, so a game
+cut short by stopping the server is kept up to there. Undone moves are not kept.
+`hand_scope.human.load(path)` reads one.
+
+**Flagging moves.** "⚑ Flag the bot's last move" (or F), or the ⚑ on any move's first line in
+the log, marks a move as bad, with an optional note ("benched Fez for no reason"). Any move
+in the game can be picked in the form, yours too. Flags on moves an undo takes back are dropped.
+
+Top level:
+
+- `version` (1), `id`, `started`, `saved`, `bot` (the name picked), `bot_seed`, `human_seat`,
+  `seed`, `deck`, `finished`, `result` (winning seat, 2 for a draw, null if unfinished),
+  `human_result` (`win` / `loss` / `draw`), `turns`, `undos`.
+- `bot_config`: how the bot was built. For `search:` bots `{kind: "search", checkpoint, mode, k,
+  top, gate, coins, reply, seed, native, streams, belief}`; `native` and `streams` say whether
+  the engine build let it share every random draw across a world's rollouts (round 3 of
+  `results/lookahead`) or only the coin flips (`streams: false`, an older build). For `ppo:`
+  bots `{kind: "ppo", checkpoint, greedy, seed, belief}`; for the others `{kind: "agent", name, seed}`.
+- `decisions[k]`, decision k of the game:
+  - `seat`, `actor` (`human` / `bot`), `obs` (that seat's observation, the engine JSON an agent
+    gets: `agent(obs) -> picks`), `picks`, `turn`, `prompt`, `labels` (every option in words, from
+    the actor's side), `move` (the picks in words).
+  - `bot` (bot decisions of `ppo:` and `search:` bots; null for the scripted ones):
+    - `policy`: the options ranked by the network's probability, `[{option, p}]` (first pick of a
+      selection; option -1 is STOP), computed as `SearchAgent._ranked` ranks them. `value`: the
+      value head's estimate for the bot, in [-1, 1]. Both null with `forced: true` when there was
+      one legal choice and no network call.
+    - `search` (`search:` bots): `outcome` is `searched`, `policy` (not a main-phase decision),
+      `single_candidate`, `failed` (a dealt world the engine rejected) or `no_worlds`. When
+      searched: `opts` (the candidate options, the policy's move first), `scores` (the
+      [worlds, options] rollout scores; column j is `opts[j]`), `picked` (the column played),
+      `picked_option`, and `kept` (the gate kept the policy's move over a better-scoring one).
+- `flags`: `[{decision, actor, turn, move, note, flagged_at}]`, `decision` indexing `decisions`.
+- `frames`: the full-information replay; frame k is the state at decision k (both hands,
+  prizes, deck order), what `rl.belief.labels` reads.
+
+With a seed, `Game(deck, deck, seed=seed)` and the picks replay the game exactly
+(`tests/test_human.py` checks every observation).
+
 ## Training (PPO self-play)
 
 ```sh
@@ -316,10 +392,11 @@ src/hand_scope/
   stats.py    Wilson intervals
   competency.py  competency checks (deck-out losses)
   replay.py   recording games for the viewer
+  human.py    a game against a bot by hand (scripts/play.py serves it)
   rl/         PPO self-play: features, model, belief targets, batched play, workers, ppo, train loop
 scripts/      arena, train, competency, record_games, snapshot, engine build (+ engine_seed.cpp), benchmarks;
               explorer/ Slurm job; analysis/ belief-study checks (matrix, probes, move branches, oracle head to head)
 tests/        engine, agent and RL tests; parity/ engine parity check
 results/      finished runs: config, metrics, final weights, 2000-game checks; belief-study/ the arm comparison
-viewer/       replay viewer (single HTML file)
+viewer/       replay viewer and the play page (single HTML files)
 ```
