@@ -18,7 +18,10 @@ the end, with the same agents. The paired outcome difference (policy's move minu
 for the deciding seat) is the move's actual worth. Engine randomness after the branch comes from the
 game's own seeded stream, so the two branches share it where they stay in step.
 
-    uv run python scripts/analysis/mistake_branch.py MODEL.pt GAMES WORKERS OUT.json
+    uv run python scripts/analysis/mistake_branch.py MODEL.pt GAMES WORKERS OUT.json [OPPONENT LO HI]
+
+With OPPONENT (self / heuristic) and a game range [LO, HI), it plays only that slice and writes its
+rows to OUT (one task of a job array); `summarize_files` combines slices.
 """
 import json
 import sys
@@ -184,8 +187,24 @@ def summarize(rows):
     return out
 
 
+def summarize_files(paths):
+    """Combine slice files: {opponent: summary}."""
+    rows = {}
+    for p in paths:
+        d = json.load(open(p))
+        rows.setdefault(d["opponent"], []).extend(d["rows"])
+    return {opp: summarize(r) for opp, r in rows.items()}
+
+
 if __name__ == "__main__":
     path, n, w, dst = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+    if len(sys.argv) > 5:
+        opp, lo, hi = sys.argv[5], int(sys.argv[6]), int(sys.argv[7])
+        games = list(range(lo, min(hi, n)))
+        with ProcessPoolExecutor(w) as ex:
+            parts = list(ex.map(work, [path] * w, [opp] * w, [games[k::w] for k in range(w)]))
+        json.dump({"model": path, "opponent": opp, "games": [lo, hi], "rows": [r for p in parts for r in p]}, open(dst, "w"))
+        sys.exit(0)
     res = {}
     with ProcessPoolExecutor(w) as ex:
         for opp in ("self", "heuristic"):
