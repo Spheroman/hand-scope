@@ -45,6 +45,9 @@ from hand_scope.rl.play import SeatView, _pending, search_pending
 
 SEL_MAIN = 0
 SEL_YES_NO, CTX_COIN = 9, 46  # a coin flip, when the search runs with manual coins (option 0: heads)
+# Option areas whose cards differ between guessed worlds (our deck order and prizes are dealt
+# afresh, and the looking zone shows deck cards): a prompt over them is never searched.
+_WORLD_AREAS = (1, 6, 12)  # deck, prize, looking
 MAX_ROLLOUT = 400  # selections per rollout before it is scored as it stands
 # Greedy picks take the first option within this of the best logit. Copies of one card give
 # exactly equal logits; batching and padding move them by ~1e-6, and plain argmax would then
@@ -297,6 +300,10 @@ class SearchAgent:
       top    search only the policy's `top` best options
       gate   keep the policy's move unless the best searched option beats it by more than `gate`
              standard errors of the paired (same-world) difference
+    `prompts`: which decisions are searched. "main" (the default): main-phase choices only.
+    "single": also every single-pick prompt with two or more options whose cards are the same in
+    every world (choose a new Active, switch-ins, gust and damage targets, ...), in either
+    player's turn; its lines run to the start of the agent's next own turn.
     And `reply`: two-ply. At the opponent's first main-phase decision of each line, branch over
     the policy's `reply` best options for them, and score the line by the worst branch for us
     (the opponent is assumed to find its best of those replies in that world).
@@ -306,8 +313,9 @@ class SearchAgent:
                  belief_model: PolicyNet | None = None, deck: list[int] = DECK,
                  device: torch.device | str = "cpu", bucket: bool | None = None,
                  coins: bool = False, top: int | None = None, gate: float | None = None,
-                 native: bool | None = None, reply: int | None = None):
-        self.coins, self.top, self.gate, self.reply = coins, top, gate, reply
+                 native: bool | None = None, reply: int | None = None, prompts: str = "main"):
+        assert prompts in ("main", "single")
+        self.coins, self.top, self.gate, self.reply, self.prompts = coins, top, gate, reply, prompts
         self.coin_rng = random.Random(seed + 7_919)  # separate, so the worlds dealt don't change
         self._seqs: list[list[bool]] = []
         self.coin_flips = self.kept = 0  # coin prompts answered; searches the gate kept the policy's move
@@ -365,7 +373,22 @@ class SearchAgent:
 
     def searchable(self, obs: dict) -> bool:
         s = obs["select"]
-        return s["type"] == SEL_MAIN and len(s["option"]) >= 2 and obs["current"]["turn"] > 0
+        if len(s["option"]) < 2 or obs["current"]["turn"] == 0:
+            return False
+        if s["type"] == SEL_MAIN:
+            return True
+        return (self.prompts == "single" and s["maxCount"] == 1 and s["minCount"] >= 1
+                and not _is_coin(obs) and not any(o.get("area") in _WORLD_AREAS for o in s["option"]))
+
+    @staticmethod
+    def _horizon(obs: dict) -> int:
+        """The `turn` argument of the stop rule (lines stop at the agent's first decision at turn
+        >= turn + 2): two before the agent's next own turn. A main-phase decision is in the
+        agent's own turn T, so that's T; a prompt in the opponent's turn T, T - 1."""
+        cur = obs["current"]
+        t, me = cur["turn"], cur["yourIndex"]
+        owner = cur["firstPlayer"] if t % 2 == 1 else 1 - cur["firstPlayer"]
+        return t if owner == me else t - 1
 
     def option_scores(self, g: Game, opts: list[int] | None = None, k: int | None = None):
         """(options, [worlds, options] scores) at the live decision (already observed), from `k`
@@ -381,7 +404,7 @@ class SearchAgent:
             return None
         if opts is None:
             opts = self.candidates(obs)
-        me, turn = obs["current"]["yourIndex"], obs["current"]["turn"]
+        me, turn = obs["current"]["yourIndex"], self._horizon(obs)
         return opts, self._scores(g, worlds, opts, me, turn)
 
     def candidates(self, obs: dict) -> list[int]:

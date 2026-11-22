@@ -321,3 +321,43 @@ def test_modes_with_one_seed_deal_the_same_own_deck_worlds():
             deals.append([(x["my_deck"], x["my_prize"]) for x in w])
             a.close()
     assert deals[0] == deals[1] == deals[2]
+
+
+def test_subprompt_search_plays_through_and_searches_beyond_the_main_phase():
+    """prompts="single": single-pick prompts (new Active, switch-ins, targets) are searched too,
+    including ones in the opponent's turn; prompts over deck / prize / looking cards are not."""
+    from hand_scope.engine import supports_native
+    if not supports_native():
+        pytest.skip("needs the native exports")
+    from hand_scope.baselines import resolve
+    factory, deck = resolve("heuristic_v5")
+    agent = SearchAgent(_tiny(), k=2, seed=8, coins=True, top=3, gate=1.0, prompts="single")
+    kinds = set()
+    try:
+        for gs in (81, 82, 83):
+            other = factory(deck, seed=gs)
+            with Game(D, D, seed=gs) as g:
+                while not g.done:
+                    if g.to_move == 0:
+                        obs = g.obs
+                        searchable = agent.searchable(obs)
+                        if searchable and obs["select"]["type"] != SEL_MAIN:
+                            assert not any(o.get("area") in (1, 6, 12) for o in obs["select"]["option"])
+                        choice = agent.act(g)
+                        if agent.last_decision["outcome"] == "searched":
+                            kinds.add(obs["select"]["type"])
+                        g.select(choice)
+                    else:
+                        g.select(other(g.obs))
+    finally:
+        agent.close()
+    assert agent.failed == 0 and SEL_MAIN in kinds and len(kinds) > 1
+
+
+def test_horizon_is_two_before_the_agents_next_own_turn():
+    obs = {"current": {"turn": 5, "yourIndex": 0, "firstPlayer": 0}}
+    assert SearchAgent._horizon(obs) == 5  # own turn 5: stop at turn 7
+    obs = {"current": {"turn": 6, "yourIndex": 0, "firstPlayer": 0}}
+    assert SearchAgent._horizon(obs) == 5  # opponent's turn 6: stop at own turn 7
+    obs = {"current": {"turn": 6, "yourIndex": 1, "firstPlayer": 0}}
+    assert SearchAgent._horizon(obs) == 6
