@@ -9,6 +9,7 @@ on the other 30% (split by game; the regularisation is chosen on a further 10% o
 base-rate guess, and the models' own belief predictions (arm 2's head, arm 3's net).
 
     uv run python scripts/analysis/belief_probe.py GAMES WORKERS OUT.json RUN [RUN ...]
+RUN is a results/ run name or a checkpoint path. The deck follows HAND_SCOPE_DECK.
 """
 import json
 import sys
@@ -17,7 +18,10 @@ from functools import lru_cache
 
 import numpy as np
 
-PLAYERS = ("results/arm1-ptr-s0/final.pt", "results/arm1-ptr-s1/final.pt")
+import os
+
+# The two checkpoints whose games supply the positions (PROBE_PLAYERS="a.pt,b.pt" overrides).
+PLAYERS = tuple(os.environ.get("PROBE_PLAYERS", "results/arm1-ptr-s0/final.pt,results/arm1-ptr-s1/final.pt").split(","))
 
 
 @lru_cache(maxsize=32)
@@ -29,7 +33,7 @@ def _model(path):
 def work(runs, games):
     import torch
     torch.set_num_threads(1)
-    from hand_scope.decks import DRAGAPULT_DECK as D
+    from hand_scope.decks import DECK as D
     from hand_scope.engine import Game
     from hand_scope.rl import belief as B
     from hand_scope.rl.features import Flat
@@ -56,7 +60,7 @@ def work(runs, games):
                 out["counter"].append(p)
                 out["counter_hist"].append(q)
         for run in runs:
-            m = _model(f"results/{run}/final.pt")
+            m = _model(run if run.endswith(".pt") else f"results/{run}/final.pt")
             views, encs = [SeatView(m), SeatView(m)], []
             for k, (o, s) in enumerate(obs_list):
                 views[s].observe(o)
@@ -97,7 +101,7 @@ def fit_probe(x, y, games, test, hidden):
     best = (9.0, None)
     if not hidden:
         for lam in (1e-5, 1e-4, 1e-3, 1e-2):
-            net = torch.nn.Linear(d, 50)
+            net = torch.nn.Linear(d, Y.shape[1])
             opt = torch.optim.LBFGS(net.parameters(), lr=1, max_iter=500, history_size=20, line_search_fn="strong_wolfe")
             def closure():
                 opt.zero_grad()
@@ -110,7 +114,7 @@ def fit_probe(x, y, games, test, hidden):
                 if v < best[0]:
                     best = (v, loss(net(X[T]), Y[T]).item())
         return best[1]
-    net = torch.nn.Sequential(torch.nn.Linear(d, hidden), torch.nn.ReLU(), torch.nn.Dropout(0.2), torch.nn.Linear(hidden, 50))
+    net = torch.nn.Sequential(torch.nn.Linear(d, hidden), torch.nn.ReLU(), torch.nn.Dropout(0.2), torch.nn.Linear(hidden, Y.shape[1]))
     opt = torch.optim.Adam(net.parameters(), lr=1e-3, weight_decay=1e-4)
     idx = torch.nonzero(F).squeeze(1)
     bad = 0
