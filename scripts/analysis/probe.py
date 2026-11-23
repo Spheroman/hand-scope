@@ -9,6 +9,10 @@ unchanged checkpoint over seeded, seat-alternated games:
   shuffled  - the belief net's prediction from some other game's position
 
     uv run python scripts/analysis/probe.py results/arm3-s0/final.pt 2000 32 [modes...]
+
+The deck follows HAND_SCOPE_DECK. With PROBE_OPP=<checkpoint.pt> the probed side plays that checkpoint
+(greedy) instead of the unchanged one. Also reports how often the probed side's greedy move differs
+from what the unchanged belief would have chosen.
 """
 import json
 import sys
@@ -40,9 +44,9 @@ def Stub():
     return _Stub()
 
 
-def _agent(model, mode, pool, mean_p, rng, record=None):
+def _agent(model, mode, pool, mean_p, rng, record=None, stats=None):
     import torch
-    from hand_scope.decks import DRAGAPULT_DECK as D
+    from hand_scope.decks import DECK as D
     from hand_scope.rl import belief as B
     from hand_scope.rl.features import Flat
     from hand_scope.rl.model import to_torch
@@ -76,11 +80,17 @@ def _agent(model, mode, pool, mean_p, rng, record=None):
             if kind == "forced":
                 picks.append(enc)
                 continue
+            b = to_torch(Flat.stack([enc]).padded())
             if p is not None:
+                if stats is not None:
+                    a_true = int(model(b)[0].argmax(-1))
                 stub.p = p
                 model.belief_net = stub
-            logits, _, _ = model(to_torch(Flat.stack([enc]).padded()))
+            logits, _, _ = model(b)
             model.belief_net = real_net
+            if p is not None and stats is not None:
+                stats[0] += 1
+                stats[1] += int(logits.argmax(-1)) != a_true
             if record is not None and p is None:
                 record.append(torch.sigmoid(model._belief_logits[0]).numpy().copy())
             c = enc.choices[int(logits.argmax(-1))]
@@ -92,7 +102,7 @@ def _agent(model, mode, pool, mean_p, rng, record=None):
 
 
 def _play(a, b, seed):
-    from hand_scope.decks import DRAGAPULT_DECK as D
+    from hand_scope.decks import DECK as D
     from hand_scope.engine import Game
     with Game(D, D, seed=seed) as g:
         seats = (a, b)
@@ -111,14 +121,24 @@ def work(path, mode, idx, pool_seed):
         _play(rec, _agent(normal, "same", None, None, rng), 900_000 + pool_seed * 10 + k)
     pool = np.stack(pool)
     mean_p = pool.mean(0)
-    score = 0.0
+    import os
+    opp = os.environ.get("PROBE_OPP")
+    if opp:
+        from hand_scope.rl import model as M
+        from hand_scope.rl.play import policy_agent
+        opp_model = M.load(opp)
+    score, stats = 0.0, [0, 0]
     for i in idx:
-        a = _agent(probed, mode, pool, mean_p, rng)
-        b = _agent(normal, "same", None, None, rng)
+        a = _agent(probed, mode, pool, mean_p, rng, stats=stats)
+        if opp:
+            pa = policy_agent(opp_model)
+            b = lambda obs, g, pa=pa: pa(obs)
+        else:
+            b = _agent(normal, "same", None, None, rng)
         probe_seat = i % 2
         r = _play(a, b, 50_000 + i // 2) if probe_seat == 0 else _play(b, a, 50_000 + i // 2)
         score += 0.5 if r == 2 else float(r == probe_seat)
-    return score, len(pool)
+    return score, len(pool), stats
 
 
 if __name__ == "__main__":
@@ -130,5 +150,7 @@ if __name__ == "__main__":
             futs = [ex.submit(work, path, mode, list(range(k, n, w)), k) for k in range(w)]
             res = [f.result() for f in futs]
             s = sum(r[0] for r in res)
+            dec, ch = sum(r[2][0] for r in res), sum(r[2][1] for r in res)
             lo, hi = wilson(s / n, n)
-            print(f"{mode:9} probed side wins {s / n:6.1%}  [{lo:.1%}, {hi:.1%}]  n={n}  (pool of {res[0][1]} predictions per worker)", flush=True)
+            moved = f"  greedy move changed in {ch / dec:.2%} of {dec} choices" if dec else ""
+            print(f"{mode:9} probed side wins {s / n:6.1%}  [{lo:.1%}, {hi:.1%}]  n={n}{moved}", flush=True)
