@@ -6,13 +6,13 @@ arms 1, 3, 4 and 5 from scratch. The runs are still training; this records what 
 All games are seeded and seat-alternated, greedy play, with 2000 games per pairing unless noted (± about 2.2
 points).
 
-## Seed 0: arms at matched iterations (`matrix_it*.txt`, `checks_it8000.txt`)
+## Seed 0: arms at matched iterations (`matrix_it*.txt`, `checks_it8000.txt`, `checks_it10000.txt`)
 
-| pairing (row arm's win rate) | 2000 | 4000 | 6000 | 8000 |
-|---|---|---|---|---|
-| arm 5 (true hand) vs arm 1 (no belief) | 50.5% (1000) | **59.1%** | 47.7% | **57.0%** |
-| arm 5 vs arm 3 (belief net) | 43.5% (1000) | 51.8% | 56.4% | **59.2%** |
-| arm 3 vs arm 1 | 50.7% (1000) | 52.1% | 50.9% | 51.9% |
+| pairing (row arm's win rate) | 2000 | 4000 | 6000 | 8000 | 10,000 |
+|---|---|---|---|---|---|
+| arm 5 (true hand) vs arm 1 (no belief) | 50.5% (1000) | **59.1%** | 47.7% | **57.0%** | **58.8%** |
+| arm 5 vs arm 3 (belief net) | 43.5% (1000) | 51.8% | 56.4% | **59.2%** | **61.0%** |
+| arm 3 vs arm 1 | 50.7% (1000) | 52.1% | 50.9% | 51.9% | 47.8% |
 
 - **Arm 5 overtakes arm 3 steadily.** Against arm 1 it swings from checkpoint to checkpoint, averaging about 55% from 4000 on.
 - **Arm 3 stays level with arm 1.**
@@ -71,6 +71,17 @@ arm 1 vs arm 3 games at 6000; the test set is 30% of the games. BCE, lower is be
 
 - **Arm 1 carries a little hand information.** It's worse than a memoryless counter, and doesn't grow with training.
 - **Arm 3's belief net is the best predictor**, yet its policy barely uses it.
+
+## Seed 0 at 10,000 (`checks_it10000.txt`)
+
+The final checkpoint.
+- **The oracle advantage holds:** arm 5 beats arm 1 58.8% and arm 3 61.0%.
+- **Reliance has levelled off:** an uninformative input costs it 6.5 points (7.4% of moves change), misinformation 10.4, and the counter 2.8.
+- **Without the oracle it still beats arm 1:**
+  - with the card counter, **55.2%** (53.1–57.4);
+  - with arm 3's belief net, **54.6%** (52.5–56.8);
+  - with no information, 49.4%;
+  - the oracle itself scores 58.7%.
 
 ## Arm 5's policy without the oracle (`arm5_with_arm3_belief.txt`, iteration 8000)
 
