@@ -30,7 +30,8 @@ import re
 import uuid
 from pathlib import Path
 
-from hand_scope.replay import ENERGY, _board, _events, _Names, _prompt, agent_label, describe_option
+from hand_scope import cardtext
+from hand_scope.replay import ENERGY, energy_on, _board, _events, _Names, _prompt, agent_label, describe_option
 
 # Observation log types (numbers) -> the replay frames' names. 5 and 6 are the
 # opponent's draws and face-down moves, whose cards the observation leaves out.
@@ -284,6 +285,7 @@ class HumanGame:
         self.log: list[dict] = []  # {"turn", "text", "mine"[, "count"]}
         self.history: list[tuple[int, list[int]]] = []  # (seat, picks) of every decision so far
         self.observations: list[dict] = []  # the acting seat's observation at each decision
+        self._last_pick: dict[int, tuple[str, dict]] = {}  # seat -> (context, option) of its latest decision
         self.info: list[dict] = []  # per decision: turn, option labels, the move in words, the bot's reasoning
         self.steps: list[dict] = []  # snapshots since the human's previous decision
         self.pending: list[dict] = []  # the same, with the raw logs, until the human's next observation
@@ -323,6 +325,8 @@ class HumanGame:
         view = {"current": frame["current"], "select": frame["select"]}
         other = "Bot's " if actor == "you" else "Opponent's "
         labels = [self._option(view, o, other)["label"] for o in frame["select"]["option"]]
+        if picks:  # the step before (Adrena-Brain's count, for the counters' target)
+            self._last_pick[g.to_move] = (frame["select"]["context"], frame["select"]["option"][picks[0]])
         self.history.append((g.to_move, list(picks)))
         self.observations.append(g.obs)
         self.info.append({"turn": frame["current"]["turn"], "prompt": _prompt(frame["select"]["context"]),
@@ -516,15 +520,31 @@ class HumanGame:
         out["state"] = {k: cur.get(k) for k in ("supporterPlayed", "energyAttached", "retreated", "stadiumPlayed")}
         out["first"] = None if cur.get("firstPlayer", -1) < 0 else ("you" if cur["firstPlayer"] == self.human else "bot")
         out["prompt"] = {
-            "text": _prompt(sel["context"]),
+            "text": self._prompt_text(sel),
             "context": sel["context"],
-            "source": self.names(effect["id"]) if effect else None,
+            "source": self._source(effect, cur["yourIndex"]),
             "min": sel["minCount"],
             "max": sel["maxCount"],
             "damage_counters": sel.get("remainDamageCounter") or 0,
             "options": [self._option(view, o) for o in sel["option"]],
         }
         return out
+
+    def _source(self, card: dict | None, me: int) -> str | None:
+        """The card whose effect asks this ("Bot's Xerosic’s Machinations" when it's the bot's)."""
+        if not card:
+            return None
+        owner = "Bot's " if card.get("playerIndex", me) != me else ""
+        return f"{owner}{card.get('name') or self.names(card['id'])}"
+
+    def _prompt_text(self, sel: dict) -> str:
+        ctx, moving = sel["context"], sel.get("contextCard")
+        if ctx == "AttachFrom" and moving:
+            return f"Choose a Pokémon for {moving.get('name') or self.names(moving['id'])}"
+        last = self._last_pick.get(self.human)
+        if ctx == "DamageCounter" and last and last[0] == "RemoveDamageCounterCount":
+            return "Choose a Pokémon to put the damage counters on"
+        return _prompt(ctx)
 
     def _option(self, view: dict, o: dict, other: str = "Bot's ") -> dict:
         """An option's label, naming the Pokémon it acts on and where it is, plus that
@@ -535,9 +555,22 @@ class HumanGame:
         label = describe_option(view, o, self.names)
         target = None
 
+        sel = view.get("select") or {}
+        ctx = sel.get("context")
+
         def mon(pi, area, index):
             zone = cur["players"][pi].get("active" if area == 4 else "bench") or []
             return zone[index] if index < len(zone) else None
+
+        def by_serial(serial, energy=False):
+            """(player, area, index) of the Pokémon in play that is `serial`, or holds it as Energy."""
+            for pi, p in enumerate(cur["players"]):
+                for area, zone in ((4, p.get("active") or []), (5, p.get("bench") or [])):
+                    for i, m in enumerate(zone):
+                        if m and (m.get("serial") == serial if not energy
+                                  else any(c and c.get("serial") == serial for c in m.get("energyCards") or [])):
+                            return pi, area, i
+            return None
 
         def ref(pi, area, index, hp=False):
             nonlocal target
@@ -556,14 +589,40 @@ class HumanGame:
         elif t == "Evolve" and (r := ref(me, o["inPlayArea"], o["inPlayIndex"])):
             label = f"Evolve {r} into {card(o['index'])}"
         elif t == "Ability" and (r := ref(me, o["area"], o["index"])):
-            label = f"Use ability: {r}"
+            ability = cardtext.ABILITIES.get(mon(me, o["area"], o["index"])["id"])
+            label = f"Use {ability}: {r}" if ability else f"Use ability: {r}"
         elif t == "Card" and o.get("area") in (4, 5) and (r := ref(o.get("playerIndex", me), o["area"], o["index"], hp=True)):
             label = r
-        elif t == "Energy" and (r := ref(o.get("playerIndex", me), o.get("area", 4), o.get("index", 0))):
+            moving = sel.get("contextCard")
+            if ctx == "AttachFrom" and moving:  # the Energy card being attached is the context card
+                what = moving.get("name") or self.names(moving["id"])
+                at = by_serial(moving.get("serial"), energy=True)
+                if at is not None and (src := mon(*at)):  # Energy Switch: it is still on its Pokémon
+                    label = f"Move {what} from {src['name']} ({_spot(at[1], at[2])}) to {r}"
+                else:
+                    label = f"Attach {what} to {r}"
+            elif ctx == "RemoveDamageCounter":
+                label = f"Move damage counters from {r}"
+            elif ctx in ("DamageCounter", "DamageCounterAny"):
+                last = self._last_pick.get(me)
+                n = last[1].get("number") if last and last[0] == "RemoveDamageCounterCount" else None
+                label = (f"Put the {n} damage counter{'s' if n != 1 else ''} on {r}" if n
+                         else f"Put a damage counter on {r}")
+        elif t in ("Energy", "EnergyCard") and (r := ref(o.get("playerIndex", me), o.get("area", 4), o.get("index", 0))):
             m = mon(o.get("playerIndex", me), o.get("area", 4), o.get("index", 0))
-            es = m.get("energies") or []
-            ei = o.get("energyIndex", 0)
-            label = f"{{{ENERGY.get(es[ei], '?') if ei < len(es) else '?'}}} Energy on {r}"
+            energy = energy_on(m, o.get('energyIndex', 0), self.names)
+            label = f"Move {energy} from {r}" if ctx == "SwitchEnergyCard" else f"{energy} on {r}"
+        elif t == "Number" and ctx == "RemoveDamageCounterCount":
+            n = o.get("number", 0)
+            src = sel.get("contextCard")
+            at = by_serial(src.get("serial")) if src else None
+            whence = f" from {mon(*at)['name']} ({_spot(at[1], at[2])})" if at else ""
+            label = f"Move {n} damage counter{'s' if n != 1 else ''} ({10 * n} damage){whence}"
+        elif t == "Card" and o.get("area") == 12 and o.get("playerIndex", me) != me and ctx == "Discard":
+            # Claw of Darkness: a card from the opponent's revealed hand
+            looking = cur.get("looking") or []
+            c = looking[o["index"]] if o["index"] < len(looking) else None
+            label = f"Discard {other}{(c.get('name') or self.names(c['id'])) if c else '?'} (from the revealed hand)"
         elif t == "Attack":
             ref(me, 4, 0)
         elif t == "Retreat" and (r := ref(me, 4, 0)):
