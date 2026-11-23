@@ -288,3 +288,27 @@ def test_policy_agent_reads_each_observation_once():
     finally:
         F.History.observe = orig
     assert calls and len(observed) == calls and multi > 0
+
+
+def test_prize_potential_and_shaping_telescopes():
+    """Each recorded step carries both sides' prizes left; Phi is (opp - own) / 6, and with the
+    terminal potential 0 the shaping over a game sums to -Phi(first step) at gamma = 1 (0 here)."""
+    import numpy as np
+    from hand_scope.rl.play import prize_potential
+    assert prize_potential((6, 6)) == 0 and prize_potential((3, 6)) == 0.5 and prize_potential((6, 0)) == -1
+    model = M.PolicyNet(M.ModelConfig(d=32, layers=1, heads=2, ff=64)).eval()
+    specs = [GameSpec((Neural("m", record=True), Neural("m", record=True)), seed=90 + i) for i in range(3)]
+    results = play_games(specs, {"m": model})
+    for r in results:
+        for seat, t in r.trajs.items():
+            assert len(t.prizes) == len(t.encs) and all(0 <= a <= 6 and 0 <= b <= 6 for a, b in t.prizes)
+    data = trajectories_to_arrays([t for r in results for t in r.trajs.values()])
+    assert data["phi"].shape == data["phi_next"].shape == data["rewards"].shape
+    ends = np.flatnonzero(data["dones"])
+    start = 0
+    for end in ends:
+        seg = slice(start, end + 1)
+        shaped = (data["phi_next"][seg] - data["phi"][seg]).sum()
+        assert abs(shaped + data["phi"][start]) < 1e-5 and data["phi_next"][end] == 0
+        start = end + 1
+    assert any(data["phi"] != 0)  # prizes do change hands

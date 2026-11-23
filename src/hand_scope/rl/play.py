@@ -174,6 +174,7 @@ class Trajectory:
     frames: list[int] = field(default_factory=list)  # engine decision (replay frame) of each step
     priors: list[tuple[np.ndarray, np.ndarray]] = field(default_factory=list)  # counter estimates (with `labels`)
     truths: list[np.ndarray] = field(default_factory=list)  # live labels per step (native games with `labels`)
+    prizes: list[tuple[int, int]] = field(default_factory=list)  # (own, opponent's) prizes left at each step
     reward: float = 0.0
     belief: np.ndarray | None = None        # [T, N_BELIEF] uint8 labels (with `labels`)
     belief_prior: np.ndarray | None = None  # [T, N_BELIEF] float32 card counter, no memory
@@ -298,6 +299,7 @@ def play_games(
                     tr.logps.append(lp)
                     tr.values.append(v)
                     tr.frames.append(lv.decisions)
+                    tr.prizes.append(_prizes_left(lv.game, seat))
                     if labels and lv.game.native:
                         tr.priors.append(lv.views[seat].priors_game(lv.game, lv.decks[1 - seat]))
                         tr.truths.append(game_labels(lv.game, seat))
@@ -377,12 +379,28 @@ def policy_agent(model: PolicyNet, deck: list[int] = DECK, greedy: bool = True, 
     return act
 
 
+def _prizes_left(game: Game, seat: int) -> tuple[int, int]:
+    """(own, opponent's) prize cards left for `seat`."""
+    if game.native:
+        pc = game.info.prize_count
+        return int(pc[seat]), int(pc[1 - seat])
+    players = game.obs["current"]["players"]
+    return len(players[seat].get("prize") or []), len(players[1 - seat].get("prize") or [])
+
+
+def prize_potential(prizes: tuple[int, int]) -> float:
+    """Phi for prize shaping: (opponent's prizes left - own prizes left) / 6, so +1 means taking all
+    six without giving any up. 0 before the prizes are set out."""
+    own, opp = prizes
+    return (opp - own) / 6.0
+
+
 def trajectories_to_arrays(trajs: list[Trajectory]) -> dict[str, np.ndarray | Flat]:
     """Pack trajectories for the learner: features plus per-step action, logp,
     value, and the episode's reward placed on its last step."""
     trajs = [t for t in trajs if t.encs]
     encs = [e for t in trajs for e in t.encs]
-    rewards, dones = [], []
+    rewards, dones, phi, phi_next = [], [], [], []
     for t in trajs:
         r = np.zeros(len(t.encs), np.float32)
         r[-1] = t.reward
@@ -390,6 +408,12 @@ def trajectories_to_arrays(trajs: list[Trajectory]) -> dict[str, np.ndarray | Fl
         d[-1] = True
         rewards.append(r)
         dones.append(d)
+        # Prize potentials per step and at the next step (0 after the last: the terminal potential
+        # is 0, which keeps the shaping potential-based, so it can't change the optimal policy).
+        p = np.array([prize_potential(x) for x in t.prizes], np.float32) if len(t.prizes) == len(t.encs) \
+            else np.zeros(len(t.encs), np.float32)
+        phi.append(p)
+        phi_next.append(np.append(p[1:], np.float32(0.0)))
     cat = lambda xs, dt: np.concatenate(xs).astype(dt) if xs else np.zeros(0, dt)
     labelled = bool(trajs) and all(t.belief is not None for t in trajs)
     return {
@@ -402,4 +426,6 @@ def trajectories_to_arrays(trajs: list[Trajectory]) -> dict[str, np.ndarray | Fl
         "values": cat([t.values for t in trajs], np.float32),
         "rewards": cat(rewards, np.float32),
         "dones": cat(dones, bool),
+        "phi": cat(phi, np.float32),
+        "phi_next": cat(phi_next, np.float32),
     }
