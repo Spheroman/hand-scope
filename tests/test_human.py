@@ -162,3 +162,33 @@ def test_saved_bot_reasoning_and_flags(tmp_path):
     assert [f["decision"] for f in rec2["flags"]] == kept and early in kept
     assert [d.get("bot") for d in rec2["decisions"]] == before[:len(rec2["decisions"])]
     h.close()
+
+
+def test_absol_mirror_labels_say_what_they_do():
+    """Every option label in Absol mirror games names its card, energy or attack (no bare
+    engine types such as "EnergyCard", no "attack #id", no unknown Energy types)."""
+    from hand_scope.baselines import registry
+    from hand_scope.decks import ABSOL_DECK
+
+    raw_types = {"Card", "EnergyCard", "Energy", "Skill", "Ability", "Attack"}
+    seen = set()
+    for i in range(12):
+        h = HumanGame("heuristic_absol", human_seat=i % 2, seed=i)
+        me = registry()["heuristic_absol"](ABSOL_DECK, seed=100 + i)
+        while not h.g.done:
+            p = h.state()["prompt"]
+            for o in p["options"]:
+                lab = o["label"]
+                assert lab not in raw_types and "attack #" not in lab and "{?}" not in lab and not lab.startswith("?"), (p["context"], lab)
+                seen.add((p["context"], o["type"], lab.split(" ")[0]))
+                if p["context"] == "SwitchEnergyCard":
+                    assert lab.startswith("Move ") and " Energy from " in lab
+                if p["context"] == "AttachFrom" and p["source"] == "Energy Switch":
+                    assert lab.startswith("Move ") and " to " in lab
+                if p["context"] == "RemoveDamageCounterCount":
+                    assert "damage counter" in lab and " from " in lab
+                if o["type"] == "Attack":
+                    assert "·" in lab or lab.startswith("Attack: Kaleidowaltz")
+            h.choose(me(h.obs))
+        h.close()
+    assert {("SwitchEnergyCard", "EnergyCard", "Move"), ("Main", "Attack", "Attack:")} <= seen

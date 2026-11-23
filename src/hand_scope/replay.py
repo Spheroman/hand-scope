@@ -13,18 +13,10 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-ENERGY = {2: "R", 5: "P", 7: "D"}
+from hand_scope import cardtext
+
+ENERGY = cardtext.ENERGY
 AREA = {1: "deck", 2: "hand", 3: "discard pile", 4: "active spot", 5: "bench", 6: "prizes", 12: "revealed cards"}
-# Attack names the frames don't carry; anything else shows as the attacker's attack #id.
-ATTACKS = {
-    150: "Petty Grudge", 151: "Bite", 152: "Dragon Headbutt", 153: "Jet Headbutt", 154: "Phantom Dive",
-    323: "Itchy Pollen",
-    # Mega Absol Box (names from baselines/heuristic_absol.py)
-    141: "Mind Bend", 148: "Demolish", 184: "Outburst", 243: "Eon Blade", 994: "Terminal Period",
-    997: "Clutch", 998: "Dark Feather", 1237: "Ram", 1453: "Kaleidowaltz", 1454: "Ear Force",
-}
-# Energy costs, shown with the name ({C} is paid by any Energy).
-ATTACK_COSTS = {153: "{C}", 154: "{R}{P}", 323: "no Energy"}
 PROMPTS = {
     "Main": "Main phase",
     "IsFirst": "Go first?",
@@ -38,6 +30,10 @@ PROMPTS = {
     "ToDeck": "Choose cards to put into the deck",
     "AttachTo": "Choose an Energy to attach",
     "AttachFrom": "Choose a Pokémon to attach to",
+    "SwitchEnergyCard": "Choose an Energy to move",
+    "DiscardEnergy": "Choose an Energy to discard",
+    "RemoveDamageCounter": "Choose a Pokémon to move damage counters from",
+    "RemoveDamageCounterCount": "How many damage counters to move?",
     "DamageCounter": "Place damage counters",
     "DamageCounterAny": "Place damage counters",
 }
@@ -151,12 +147,17 @@ def describe_option(frame: dict, opt: dict, name=None) -> str:
     if t == "Evolve":
         return f"Evolve {_card_at(frame, opt['inPlayArea'], opt['inPlayIndex'], me, name=name)} into {_card_at(frame, 2, opt['index'], me, name=name)}"
     if t == "Ability":
-        return f"Use {_card_at(frame, opt['area'], opt['index'], me, name=name)}'s ability"
+        mon = _mon_at(cur["players"][me], opt["area"], opt["index"])
+        ability = cardtext.ABILITIES.get(mon["id"]) if mon else None
+        who = _card_at(frame, opt['area'], opt['index'], me, name=name)
+        return f"Use {ability}: {who}" if ability else f"Use {who}'s ability"
     if t == "Attack":
-        aid = opt["attackId"]
-        attack = ATTACKS.get(aid) or f"{_card_at(frame, 4, 0, me, name=name)} attack #{aid}"
-        cost = f" (costs {ATTACK_COSTS[aid]})" if aid in ATTACK_COSTS else ""
-        return f"Attack: {attack}{cost}"
+        players = cur["players"]
+        attacker = _mon_at(players[me], 4, 0)
+        defender = _mon_at(players[1 - me], 4, 0)
+        if defender is not None and "name" not in defender and name:
+            defender = dict(defender, name=name(defender["id"]))
+        return f"Attack: {cardtext.attack_label(opt['attackId'], attacker, defender, players[1 - me])}"
     if t == "Retreat":
         return "Retreat"
     if t == "End":
@@ -165,20 +166,34 @@ def describe_option(frame: dict, opt: dict, name=None) -> str:
         return t
     if t == "Card":
         owner = "" if pi == me else "opponent's "
-        where = AREA.get(opt.get("area"), "")
-        return f"{owner}{_card_at(frame, opt.get('area', 0), opt.get('index', 0), pi, name=name)}" + (f" ({where})" if where else "")
-    if t == "Energy":
-        p = cur["players"][pi]
-        zone = p.get("active" if opt.get("area") == 4 else "bench") or []
-        mon = zone[opt.get("index", 0)] if opt.get("index", 0) < len(zone) else None
-        energies = (mon or {}).get("energies") or []
-        ei = opt.get("energyIndex", 0)
-        etype = ENERGY.get(energies[ei], "?") if ei < len(energies) else "?"
+        area = opt.get("area", 0)
+        if area == 6:  # prize cards are picked face down
+            return f"{owner}Prize card {opt.get('index', 0) + 1} (face down)"
+        where = AREA.get(area, "")
+        return f"{owner}{_card_at(frame, area, opt.get('index', 0), pi, name=name)}" + (f" ({where})" if where else "")
+    if t in ("Energy", "EnergyCard"):  # an Energy attached to a Pokémon in play (EnergyCard: Energy Switch)
+        mon = _mon_at(cur["players"][pi], opt.get("area"), opt.get("index", 0))
         owner = "" if pi == me else "opponent's "
-        return f"{{{etype}}} Energy on {owner}{mon['name'] if mon else '?'}"
+        return f"{energy_on(mon, opt.get('energyIndex', 0), name)} on {owner}{mon['name'] if mon and 'name' in mon else '?'}"
     if t == "Number":
         return str(opt.get("number"))
     return t
+
+
+def _mon_at(player: dict, area: int | None, index: int) -> dict | None:
+    zone = player.get("active" if area == 4 else "bench" if area == 5 else "") or []
+    return zone[index] if index < len(zone) else None
+
+
+def energy_on(mon: dict | None, ei: int, name=None) -> str:
+    """The `ei`-th Energy attached to `mon`: its card's name ("Basic {D} Energy") when the frame
+    has it, else its type ("{D} Energy")."""
+    cards = (mon or {}).get("energyCards") or []
+    if ei < len(cards) and cards[ei]:
+        c = cards[ei]
+        return c.get("name") or (name(c["id"]) if name else f"{{{ENERGY.get(c['id'], '?')}}} Energy")
+    energies = (mon or {}).get("energies") or []
+    return f"{{{ENERGY.get(energies[ei], '?')}}} Energy" if ei < len(energies) else "Energy"
 
 
 def _events(logs: list[dict], name: _Names, who: list[str]) -> list[str]:
@@ -219,7 +234,7 @@ def _events(logs: list[dict], name: _Names, who: list[str]) -> list[str]:
         elif t == "Switch":
             out.append(f"{p} switches {name(e['cardIdActive'])} for {name(e['cardIdBench'])}")
         elif t == "Attack":
-            atk = ATTACKS.get(e.get("attackId"), f"attack #{e.get('attackId')}")
+            atk = cardtext.attack_name(e.get("attackId"))
             out.append(f"{p}'s {name(e['cardId'])} uses {atk}")
         elif t == "HpChange":
             v = e.get("value", 0)
