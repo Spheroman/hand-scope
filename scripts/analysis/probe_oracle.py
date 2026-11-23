@@ -6,8 +6,10 @@ facts) over seeded, seat-alternated games:
   counter   - the card counter with memory (arm 4's estimate)
   shuffled  - the true facts of some other game's position
 Also reports how often the greedy move changes under each replacement.
-The deck follows HAND_SCOPE_DECK. With PROBE_OPP=<scripted agent> (e.g. heuristic_absol) the probed
-side plays that agent instead of the unchanged checkpoint.
+The deck follows HAND_SCOPE_DECK. With PROBE_OPP=<scripted agent> (e.g. heuristic_absol) or
+PROBE_OPP=<checkpoint.pt> the probed side plays that instead of the unchanged checkpoint.
+Mode "belief" feeds the probed side a `--belief net` model's predicted probabilities (PROBE_BELIEF=
+<checkpoint.pt>, e.g. arm 3) in place of the true facts: an agent that needs no oracle.
 
     uv run python scripts/analysis/probe_oracle.py results/arm5a-s0/final.pt 2000 16 [modes...]
 """
@@ -27,10 +29,18 @@ def _agent(model, mode, pool, mean, rng, stats):
     from hand_scope.rl.model import to_torch
     from hand_scope.rl.play import SeatView
     view = SeatView(model, tracker=True)
+    bm = bview = None
+    if mode == "belief":
+        import os
+        from hand_scope.rl import model as M
+        bm = M.load(os.environ["PROBE_BELIEF"])
+        bview = SeatView(bm)
 
     @torch.no_grad()
     def act(obs, g):
         view.observe(obs)
+        if bview is not None:
+            bview.observe(obs)
         seat = obs["current"]["yourIndex"]
         frame = g.current_frame()
         true = B.labels(frame, seat).astype(np.float32)
@@ -40,6 +50,12 @@ def _agent(model, mode, pool, mean, rng, stats):
             fake = B.counter_prior(obs, seat, D, known=view.tracker.vector())
         elif mode == "shuffled":
             fake = pool[rng.integers(len(pool))]
+        elif mode == "belief":
+            kind_b, enc_b = bview.pending(obs, [], D, D)
+            fake = None
+            if kind_b == "choose":
+                _, _, h = bm(to_torch(Flat.stack([enc_b]).padded()))
+                fake = torch.sigmoid(bm.belief_logits(h))[0].numpy()
         else:
             fake = None
         if isinstance(pool, list) and len(pool) < 5000:
@@ -79,6 +95,11 @@ def _play(a, b, seed):
 
 
 def _scripted(name, i):
+    if name.endswith(".pt"):  # a checkpoint, greedy
+        from hand_scope.rl import model as M
+        from hand_scope.rl.play import policy_agent
+        agent = policy_agent(M.load(name))
+        return lambda obs, g: agent(obs)
     from hand_scope.baselines import resolve
     factory, deck = resolve(name)
     agent = factory(deck, seed=2 * i + 1)
