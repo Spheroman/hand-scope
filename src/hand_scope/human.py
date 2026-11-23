@@ -113,9 +113,72 @@ def search_bot(path: str, seed: int = 0, mode: str = "uniform", k: int = 4, coin
     return bot, deck
 
 
+COUNTER_ORACLE_PREFIX = "counter-oracle:"
+
+
+def counter_oracle_bot(path: str, seed: int = 0) -> tuple[_Bot, list[int]]:
+    """An oracle-input checkpoint (`--belief oracle`, arm 5) that plays without the oracle: its
+    hand-and-prizes input is the card counter with memory (public information only), so it never
+    sees the human's hand. Greedy. The deck is the process's (HAND_SCOPE_DECK)."""
+    import numpy as np
+    import torch
+
+    from hand_scope.decks import DECK
+    from hand_scope.rl import belief as B
+    from hand_scope.rl import model as M
+    from hand_scope.rl.features import Flat
+    from hand_scope.rl.model import to_torch
+    from hand_scope.rl.play import SeatView
+
+    model, deck = M.load(path), DECK
+    if model.cfg.belief != "oracle":
+        raise ValueError(f"{path} is not an oracle-input model (belief={model.cfg.belief})")
+    view = SeatView(model, tracker=True)
+
+    def encode(obs, picks):
+        kind, enc = view.pending(obs, picks, deck, deck)
+        if kind == "choose":
+            enc.belief_input = B.counter_prior(obs, obs["current"]["yourIndex"], deck,
+                                               known=view.tracker.vector()).astype(np.float32)
+        return kind, enc
+
+    @torch.no_grad()
+    def act(g):
+        obs = g.obs
+        view.observe(obs)
+        picks = []
+        while True:
+            kind, enc = encode(obs, picks)
+            if kind == "submit":
+                return list(enc)
+            if kind == "forced":
+                picks.append(enc)
+                continue
+            c = enc.choices[int(model(to_torch(Flat.stack([enc]).padded()))[0].argmax(-1))]
+            if c < 0:
+                return picks
+            picks.append(c)
+
+    @torch.no_grad()
+    def reasoning(g):
+        kind, enc = encode(g.obs, [])
+        if kind != "choose":
+            return {"policy": None, "value": None, "forced": True}
+        logits, value, _ = model(to_torch(Flat.stack([enc]).padded()))
+        probs = torch.softmax(logits[0, :len(enc.choices)].float(), -1).tolist()
+        ranked = sorted(zip(enc.choices, probs), key=lambda x: -x[1])
+        return {"policy": [{"option": int(c), "p": round(p, 5)} for c, p in ranked],
+                "value": round(float(value[0]), 5), "forced": False}
+
+    config = {"kind": "counter-oracle", "checkpoint": path, "seed": seed, "belief": "oracle (fed the card counter)"}
+    return _Bot(act, lambda g: view.observe(g.obs), config, reasoning), deck
+
+
 def make_bot(name: str, seed: int) -> tuple[_Bot, list[int]]:
     if name.startswith(SEARCH_PREFIX):
         return search_bot(name.removeprefix(SEARCH_PREFIX), seed=seed)
+    if name.startswith(COUNTER_ORACLE_PREFIX):
+        return counter_oracle_bot(name.removeprefix(COUNTER_ORACLE_PREFIX), seed=seed)
     from hand_scope.baselines import PPO_PREFIX, resolve
 
     factory, deck = resolve(name)
