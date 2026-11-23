@@ -2,7 +2,7 @@
 
 PPO self-play, no belief module, with the position-free model from PR #4 (`--pointer`, now the default):
 `scripts/train.py --run runs/arm1-ptr-s0 --seed 0 --iterations 2000`, default settings. `config.json` is the
-same as [arm1-s0](../arm1-s0/README.md)'s except for the run name and `"pointer": true`, so the two runs differ
+same as [arm1-slot-s0](../legacy/arm1-slot-s0/README.md)'s except for the run name and `"pointer": true`, so the two runs differ
 only in the model. This is the new arm 1 baseline.
 
 - 2000 iterations, 75,045,747 recorded decisions, 768,000 training games.
@@ -27,7 +27,7 @@ as `scripts/arena.py`) against each opponent. Win rates have 95% Wilson interval
 is the share of games lost with an empty deck against random; the check fails above 1%. Against
 `heuristic_v5`, deck-out losses stayed at 0.0–0.4%. The seed 0 and seed 1 columns are the same check from
 their READMEs. The last column is head-to-head against seed 0's final checkpoint
-(`arena.py ppo:runs/arm1-ptr-s0/pool/itNNNNN.pt ppo:results/arm1-s0/final.pt --games 2000`).
+(`arena.py ppo:runs/arm1-ptr-s0/pool/itNNNNN.pt ppo:results/legacy/arm1-slot-s0/final.pt --games 2000`).
 
 | Iteration | vs `heuristic_v5` | vs random | Deck-out vs random | Seed 0 vs `heuristic_v5` | Seed 1 vs `heuristic_v5` | vs seed 0 final |
 |---|---|---|---|---|---|---|

@@ -197,8 +197,8 @@ def test_recorded_game_has_value_estimates():
 
     if not supports_seed():
         pytest.skip("recording needs the source-built engine")
-    g = play("ppo:results/arm1-s1/final.pt", "random", 3)
-    assert g["value_model"] == "arm1-s1/final"
+    g = play("ppo:results/arm1-ptr-s0/final.pt", "random", 3)
+    assert g["value_model"] == "arm1-ptr-s0/final"
     values = [f["value"] for f in g["frames"]]
     assert all(v is not None and 0 <= v <= 1 for v in values)
     assert values[-1] == {"a": 1.0, "b": 0.0, "draw": 0.5}[g["winner"]]
@@ -208,7 +208,7 @@ def test_recorded_game_has_value_estimates():
     # The trained agent plays greedily: its own moves are its policy's top pick.
     own = [f for f in decisions if f["actor"] == g["seat_a"] and f["options"] > 1]
     assert own and all(abs(f["policy"]["p_chosen"] - f["policy"]["p_top"]) < 1e-6 for f in own)
-    assert "value" not in play("ppo:results/arm1-s1/final.pt", "random", 3, value_model=None)["frames"][5]
+    assert "value" not in play("ppo:results/arm1-ptr-s0/final.pt", "random", 3, value_model=None)["frames"][5]
 
 
 def test_history_is_each_seats_public_log():

@@ -1,9 +1,9 @@
 """Record games for the replay viewer.
 
     # a varied set: scan 300 games, keep one per outcome category
-    uv run python scripts/record_games.py ppo:results/arm1-s1/final.pt heuristic_v5 --variety 300
+    uv run python scripts/record_games.py ppo:results/arm1-ptr-s0/final.pt heuristic_v5 --variety 300
     # specific games (same numbering as scripts/arena.py --replay and scripts/competency.py)
-    uv run python scripts/record_games.py ppo:results/arm1-s1/final.pt random --games 169 1534
+    uv run python scripts/record_games.py ppo:results/arm1-ptr-s0/final.pt random --games 169 1534
 
 Writes <out>/games/*.json and <out>/index.html, a copy of viewer/viewer.html with
 the games built in: open it directly in a browser, no server needed. The bare

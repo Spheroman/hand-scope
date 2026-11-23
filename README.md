@@ -123,8 +123,8 @@ uv run python scripts/competency.py ppo:runs/arm1-s0/latest.pt     # pass/fail c
 ## Watching games
 
 ```sh
-uv run python scripts/record_games.py ppo:results/arm1-s1/final.pt heuristic_v5 --variety 400 --per-category 2
-uv run python scripts/record_games.py ppo:results/arm1-s1/final.pt random --games 12 71
+uv run python scripts/record_games.py ppo:results/arm1-ptr-s0/final.pt heuristic_v5 --variety 400 --per-category 2
+uv run python scripts/record_games.py ppo:results/arm1-ptr-s0/final.pt random --games 12 71
 open replays/arm1-s1-final-vs-heuristic-v5/index.html
 ```
 

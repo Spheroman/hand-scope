@@ -44,9 +44,11 @@ PROMPTS = {
 
 
 def agent_label(name: str) -> str:
-    """Short display name: ppo:results/arm1-s1/final.pt -> arm1-s1/final."""
+    """Short display name: ppo:results/arm1-ptr-s0/final.pt -> arm1-ptr-s0/final."""
     if name.startswith("search:"):
         return agent_label("ppo:" + name.removeprefix("search:")) + " + lookahead"
+    if name.startswith("counter-oracle:"):
+        return agent_label("ppo:" + name.removeprefix("counter-oracle:")) + " (oracle policy, card counter)"
     if name.startswith("ppo:"):
         path = name.removeprefix("ppo:").rstrip("/")
         parts = path.split("/")
