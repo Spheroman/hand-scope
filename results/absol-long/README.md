@@ -1,0 +1,122 @@
+# Absol mirror: longer training (2000 → 10,000 iterations)
+
+Follow-up to `results/absol-phase1/`. At 2000 iterations no PPO arm used the opponent's hand, even arm 5,
+which is given the true hand. These runs continue seed 0 of arms 1, 3 and 5 toward 10k, and start seed 1 of
+arms 1, 3, 4 and 5 from scratch. The runs are still training; this records what was measured on the way.
+All games are seeded and seat-alternated, greedy play, with 2000 games per pairing unless noted (± about 2.2
+points).
+
+## Seed 0: arms at matched iterations (`matrix_it*.txt`, `checks_it8000.txt`)
+
+| pairing (row arm's win rate) | 2000 | 4000 | 6000 | 8000 |
+|---|---|---|---|---|
+| arm 5 (true hand) vs arm 1 (no belief) | 50.5% (1000) | **59.1%** | 47.7% | **57.0%** |
+| arm 5 vs arm 3 (belief net) | 43.5% (1000) | 51.8% | 56.4% | **59.2%** |
+| arm 3 vs arm 1 | 50.7% (1000) | 52.1% | 50.9% | 51.9% |
+
+- **Arm 5 overtakes arm 3 steadily.** Against arm 1 it swings from checkpoint to checkpoint, averaging about 55% from 4000 on.
+- **Arm 3 stays level with arm 1.**
+- **Single checkpoints of a single seed swing by ±10 points**, so read trends across checkpoints, not one snapshot.
+- **The heuristic can't separate them.** Against `heuristic_absol`, all three score 78–84% from 4000 on.
+
+### Is arm 5 still improving? (`arm5_6000_checks.txt`)
+
+| pairing | win rate |
+|---|---|
+| arm 5 at 4000 vs at 2000 | 65.6% |
+| arm 5 at 6000 vs at 4000 | 63.8% |
+| arm 3 at 6000 vs at 4000 | 60.2% |
+
+Every run is still improving at 6000, so none has converged.
+
+### Arm 5's reliance on the true hand (`probe_oracle.py`, against itself)
+
+| input replaced by | moves changed at 2000 / 4000 / 6000 / 8000 | win rate at 2000 / 4000 / 6000 / 8000 |
+|---|---|---|
+| the facts' average (no information) | 1.3 / 4.0 / 6.2 / **7.3%** | 49.6 / 49.7 / 43.7 / **44.3%** |
+| another position's facts | 1.6 / 4.8 / 7.6 / **9.4%** | 49.5 / 47.1 / 43.5 / **40.6%** |
+| card counter with memory | 0.8 / 2.0 / 3.3 / 4.6% | 49.5 / 50.0 / 49.0 / 47.8% |
+
+Reliance grows steadily with training. Misinformation costs 9.4 points at 8000, and the public-information
+counter now leaves a 2.2-point gap.
+
+## Arm 3 at 6000 (`arm3_probes_6000.txt`)
+
+| arm 3's belief replaced by | vs the unchanged arm 3 | vs arm 1 at 6000 |
+|---|---|---|
+| unchanged | 50.0% | 51.3% |
+| average prediction | 49.2% | 50.7% |
+| card counter | 50.0% | — |
+| **the true facts** | 50.8% | **49.6%** |
+| another position's prediction | 48.9% | — |
+
+Arm 3's policy relies on its belief by at most about 1 point, and even the true hand doesn't help it against
+arm 1.
+
+## Does arm 1 learn the hand implicitly? (`belief_probe_6000.json`)
+
+Probing classifiers from each model's hidden state to the 52 hand and prize facts. 70,634 positions from
+arm 1 vs arm 3 games at 6000; the test set is 30% of the games. BCE, lower is better:
+
+| source | BCE |
+|---|---|
+| base rate | 0.416 |
+| arm 1 at 2000 (MLP probe) | 0.387 |
+| arm 1 at 6000 (MLP probe) | **0.387** |
+| card counter, no memory | 0.374 |
+| arm 3's hidden state | 0.379 |
+| card counter with memory | 0.331 |
+| **arm 3's own belief prediction** | **0.326** |
+| arm 5's hidden state (has the true hand) | 0.244 |
+
+- **Arm 1 carries a little hand information.** It's worse than a memoryless counter, and doesn't grow with training.
+- **Arm 3's belief net is the best predictor**, yet its policy barely uses it.
+
+## Arm 5's policy without the oracle (`arm5_with_arm3_belief.txt`, iteration 8000)
+
+| arm 5's hand input | vs arm 1 | vs the unchanged arm 5 |
+|---|---|---|
+| true facts (needs the oracle) | 55.2% | 50.0% |
+| **card counter** (public information only) | **53.9%** (51.8–56.1) | 47.8% |
+| **arm 3's belief net** | **52.3%** (50.1–54.5) | 47.2% |
+| average (no information) | 47.4% | 44.3% |
+
+- **A policy trained with the true hand, deployed with a public estimate, beats the baseline** by 2–4 points: "train with privileged information, play with a belief".
+- **Without information it loses**, so its edge is the information, not general strength.
+- **Arm 3's belief and the counter are equally useful to it**, although arm 3 predicts slightly better.
+
+## Where the hand changes arm 5's move (`hand_matters_examples.json`, `scripts/analysis/hand_matters.py`)
+
+At 3,220 of arm 5's decisions (48 games against arm 1, both at 8000), its move was computed with the true
+hand and with no information. They differ at 9.6% (8.2% over 400 games). At those positions, arm 3's belief
+recovers the true-hand move 66% of the time and the counter 67%.
+
+Most of those positions turn on revealed cards, which both estimates know. One example:
+
+- **The position:** the opponent holds Boss's Orders ×2, Jumbo Ice Cream and Pecharunt ex, all revealed earlier.
+- **With the hand known:** arm 5 plays Xerosic's Machinations, then Claw of Darkness.
+- **With no information:** it ends its turn.
+
+The rest need truly hidden cards: on turn 1, only the oracle plays Team Rocket's Watchtower. Occasionally the
+counter's exact memory beats arm 3's learned guess: a revealed Lisia's Appeal that arm 3's net had forgotten.
+
+## Seed 1 at 2000 (`matrix_s1_it2000.txt`)
+
+| pairing | win rate |
+|---|---|
+| arm 1 vs arm 3 | 52.6% |
+| arm 1 vs arm 4 | 54.9% |
+| arm 1 vs arm 5 | 52.3% |
+| arm 3 vs arm 4 | 50.8% |
+| arm 3 vs arm 5 | 50.7% |
+| arm 4 vs arm 5 | 46.0% |
+
+- **No belief arm beats arm 1 at 2000,** as in seed 0.
+- **Against `heuristic_absol`, the belief arms again score higher than arm 1:** 70–74% vs 67.5%. That replicates seed 0's pattern.
+- **Seed 1's later checkpoints decide whether arm 5's long-training edge replicates.**
+
+## Caveats
+
+- **Seeds:** seed 0 only for 4000–8000. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).
+- **Convergence:** the runs are not converged.
+- **Probe opponents:** the oracle probe plays against the unchanged checkpoint, so it measures reliance, not absolute strength.

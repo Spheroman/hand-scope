@@ -1,0 +1,16 @@
+== 1. arm 3 at 6000, belief replaced, vs the unchanged arm 3
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+constant  probed side wins  49.2%  [47.0%, 51.4%]  n=2000  greedy move changed in 3.11% of 150323 choices
+counter   probed side wins  50.0%  [47.8%, 52.1%]  n=2000  greedy move changed in 1.21% of 151151 choices
+oracle    probed side wins  50.8%  [48.6%, 53.0%]  n=2000  greedy move changed in 2.10% of 150322 choices
+shuffled  probed side wins  48.9%  [46.7%, 51.0%]  n=2000  greedy move changed in 3.93% of 151738 choices
+== 2. arm 3 at 6000, belief replaced, vs arm 1 at 6000
+same      probed side wins  51.3%  [49.2%, 53.5%]  n=2000
+oracle    probed side wins  49.6%  [47.5%, 51.8%]  n=2000  greedy move changed in 2.16% of 142152 choices
+constant  probed side wins  50.7%  [48.6%, 52.9%]  n=2000  greedy move changed in 2.78% of 140815 choices
+== 3. hidden-state probe (positions from arm 1 vs arm 3 at 6000)
+runs/absol/arm1.pt {'linear': 0.3901873230934143, 'mlp': 0.3872776925563812}
+runs/absol/arm1-it6000.pt {'linear': 0.3898669183254242, 'mlp': 0.38688433170318604}
+runs/absol/arm3-it6000.pt {'linear': 0.3812249004840851, 'mlp': 0.3792738914489746, 'own_prediction': 0.32610762119293213}
+runs/absol/arm5-it6000.pt {'linear': 0.2827099859714508, 'mlp': 0.2444532811641693}
+{"positions": 70634, "test_positions": 21042, "base_rate": 0.41607213020324707, "counter": 0.3743544816970825, "counter_hist": 0.33059239387512207}

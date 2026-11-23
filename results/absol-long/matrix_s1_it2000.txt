@@ -1,0 +1,11 @@
+arm1     vs heuristic_absol: 67.5% [65.4%, 69.5%]
+arm3     vs heuristic_absol: 72.3% [70.3%, 74.2%]
+arm4     vs heuristic_absol: 70.3% [68.3%, 72.3%]
+arm5     vs heuristic_absol: 74.2% [72.2%, 76.0%]
+arm1     vs arm3    : 52.6% [50.5%, 54.8%]
+arm1     vs arm4    : 54.9% [52.8%, 57.1%]
+arm1     vs arm5    : 52.3% [50.1%, 54.5%]
+arm3     vs arm4    : 50.8% [48.7%, 53.0%]
+arm3     vs arm5    : 50.7% [48.6%, 52.9%]
+arm4     vs arm5    : 46.0% [43.8%, 48.1%]
+mean vs the other arms: {'arm1': '53.3%', 'arm3': '49.6%', 'arm4': '46.7%', 'arm5': '50.3%'}

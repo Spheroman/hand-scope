@@ -501,3 +501,55 @@ Both are met.
 | original plan | `plan.md` (main checkout) |
 | code | `src/hand_scope/rl/` (`model.py`, `features.py`, `belief.py`, `ppo.py`, `train.py`, `play.py`, `search.py`), `scripts/analysis/`, `scripts/engine_native.h` |
 | PRs | #5 (arm 1 pointer), #6–#14 (merged), #15 (Absol Phase 1) |
+
+---
+
+## 13. Since the project update (Nov 16–23)
+
+### Longer training: the oracle starts to matter (`results/absol-long/`)
+
+- **Absol seed 0 of arms 1, 3 and 5 continued from 2000 toward 10k.** Seed 1 of arms 1, 3, 4 and 5 is training from scratch, and so are Dragapult extensions of arms 1, 3, 4 and 5a.
+- **Arm 5's reliance on the true hand grows with training.**
+
+  | | 2000 | 4000 | 6000 | 8000 |
+  |---|---|---|---|---|
+  | moves changed by an uninformative input | 1.3% | 4.0% | 6.2% | 7.3% |
+  | win-rate cost of that input | ~0 | ~0 | −6.3 | −5.7 |
+  | win-rate cost of misinformation | — | — | — | −9.4 |
+
+- **Arm 5 vs arm 1:** 50.5% → 59.1% → 47.7% → 57.0%, about 55% on average from 4000.
+- **Arm 5 vs arm 3:** rises steadily, from 43.5% to 59.2%.
+- **Arm 3 vs arm 1:** about 51% throughout. One seed, so seed 1 decides.
+
+### A learned belief predicts well but isn't used
+
+- **Prediction:** arm 3's belief net is the best hand predictor (BCE 0.326, against 0.331 for the counter with memory).
+- **Use:** its policy relies on it by about 1 point, and even the true hand doesn't help arm 3 against arm 1.
+- **Arm 1 carries no growing implicit hand information:** its probe BCE is 0.387 at both 2000 and 6000, worse than a memoryless counter.
+
+### Privileged training, public play
+
+- **Arm 5's policy fed the card counter** (no oracle) beats arm 1 at 8000 **53.9%**; fed arm 3's belief, **52.3%**.
+- **With no information it loses** (47.4%): its edge is the information.
+- **Where the hand changes arm 5's move** (8–10% of decisions), both public estimates recover the true-hand move about 66% of the time. The rest needs truly hidden cards.
+
+### Human play and the policy's habits (`results/mistakes/`, PR #17)
+
+- **Flags:** a human's flagged moves on the Dragapult bot were mostly sub-prompts the search never sees, played out of confident habits.
+- **Playouts:** the flagged moves against the alternative, about 5–6k games per seed and opponent, show **no measurable cost** against itself or the heuristic. These refinements only pay against an opponent that exploits them.
+
+### Chongwei's five questions, current answers
+
+1. **Not learned, or not valuable?**
+   - **Dragapult:** not valuable.
+   - **Absol:** valuable (+5.4 to a search). Learned only by the oracle arm, and only with long training. A learned belief is good enough as an input, but a policy trained on its own beliefs doesn't learn to act on them.
+2. **Win-rate impact:** about +5–7 points with perfect information (search, or the oracle policy at 8000); +2–4 from public information used by the oracle-trained policy.
+3. **How common:** about 6% of positions beyond search noise; 8–10% of arm 5's decisions. Each single flagged decision is worth under about 2 points.
+4. **Is one case enough?** No. Single checkpoints swing ±10 points (59% → 48% → 57%), so the claim needs seeds and several checkpoints.
+5. **Fair comparison:** belief arms need longer, as Chongwei expected. Compare learning curves at matched iterations across seeds to a plateau. Still missing: convergence, a third seed, and a same-size meaningless-input control.
+
+### Next (agreed with the team)
+
+- **Use arm 5 as the ceiling and as a generator.** Harvest positions where it changes its move with and without the true hand, and keep those where playing both moves out to the end gives clearly different win rates (an exact "close position" standard).
+- **Fine-tune students from arm 1 at 4000:** no belief, counter, arm 3's belief net, and the oracle, each with a zero-initialised belief layer (verified to reproduce arm 1 exactly). Train on those positions mixed with full games, at matched iterations.
+- **Score the students** on held-out harvested positions and in full games.

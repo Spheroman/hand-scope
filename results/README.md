@@ -20,8 +20,9 @@
 | `absol-phase1/` | Absol: PPO arms, search with and without the true hand, decision quality |
 | `absol-diag/` | Absol diagnostics: the value-head probe, next-action prediction |
 | `absol-opttok/` | Absol: the belief fed into every option token |
+| `absol-long/` | Absol: training to 10k, matched-iteration matrices, oracle reliance over training, arm 3 probes, arm 5 with public beliefs |
+| `mistakes/` | the human-flagged policy habits, played out against an alternative |
 
-The Absol folders other than `absol-mirror/` arrive with PR #15.
 
 ## `legacy/`: not part of the experiment
 
