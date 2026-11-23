@@ -1,0 +1,5 @@
+it2000     win 67.5% | behind>=2 in 35% of games, comeback 34.6% [31-38] (n=694) | behind>=3 in 23%, comeback 21.3% [18-25] (n=465) | holds a 2+ lead 84.4%
+it4000     win 78.7% | behind>=2 in 34% of games, comeback 54.9% [51-59] (n=680) | behind>=3 in 19%, comeback 37.2% [32-42] (n=379) | holds a 2+ lead 90.5%
+it6000     win 78.8% | behind>=2 in 36% of games, comeback 56.2% [52-60] (n=714) | behind>=3 in 20%, comeback 39.7% [35-45] (n=403) | holds a 2+ lead 90.6%
+it8000     win 82.8% | behind>=2 in 32% of games, comeback 59.3% [55-63] (n=641) | behind>=3 in 18%, comeback 42.3% [37-48] (n=352) | holds a 2+ lead 93.7%
+it10000    win 81.8% | behind>=2 in 36% of games, comeback 61.1% [58-65] (n=718) | behind>=3 in 19%, comeback 41.1% [36-46] (n=375) | holds a 2+ lead 93.7%
