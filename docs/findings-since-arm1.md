@@ -519,7 +519,7 @@ Both are met.
 
 - **Arm 5 vs arm 1:**
   - seed 0: 50.5% → 59.1% → 47.7% → 57.0% → **58.8%** (2000 → 10k);
-  - seed 1: 52.3% → 53.5% → 55.6% → 53.5% → **57.5%**.
+  - seed 1: 47.7% → 53.5% → 55.6% → 53.5% → **57.5%**.
 - **Arm 5 vs arm 3:** rises in both seeds, to 61.0% (seed 0, 10k) and 60.0% (seed 1, 8000).
 - **Arm 3 vs arm 1:** seed 0 is level (48–52%); seed 1 falls behind (44% at 6000, 43% at 8000). Arm 3 never beats arm 1.
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
