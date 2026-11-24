@@ -521,7 +521,8 @@ Both are met.
   - seed 0: 50.5% → 59.1% → 47.7% → 57.0% → **58.8%** (2000 → 10k);
   - seed 1: 47.7% → 53.5% → 55.6% → 53.5% → **57.5%**.
 - **Arm 5 vs arm 3:** rises in both seeds, to 61.0% (seed 0, 10k) and 60.0% (seed 1, 8000).
-- **Arm 3 vs arm 1:** seed 0 is level (48–52%); seed 1 falls behind (44% at 6000, 43% at 8000). Arm 3 never beats arm 1.
+- **Arm 3 vs arm 1:** level in both seeds at 10k (47.8%, 51.1%); seed 1 dipped to 43–44% at 6000–8000. Arm 3 never clearly beats arm 1.
+- **Arm 4 (counter input, seed 1 at 10k) vs arm 1: 47.1%.** Only the oracle-trained arm 5 learns to use hand information (arm 5 vs arm 4: 64.1%).
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
 ### Dragapult with longer training (`results/drag-long/`)

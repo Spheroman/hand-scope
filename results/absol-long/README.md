@@ -131,8 +131,10 @@ counter's exact memory beats arm 3's learned guess: a revealed Lisia's Appeal th
 | pairing (row arm's win rate) | 4000 | 6000 | 8000 | 10,000 |
 |---|---|---|---|---|
 | arm 5 vs arm 1 | 53.5% | 55.6% | 53.5% | **57.5%** |
-| arm 5 vs arm 3 | 52.0% | 58.0% | **60.0%** | (arm 3 still training) |
-| arm 3 vs arm 1 | 49.4% | 44.0% | 42.6% | |
+| arm 5 vs arm 3 | 52.0% | 58.0% | **60.0%** | **57.1%** |
+| arm 3 vs arm 1 | 49.4% | 44.0% | 42.6% | 51.1% |
+| arm 4 (counter) vs arm 1 | | | | 47.1% |
+| arm 5 vs arm 4 | | | | **64.1%** |
 
 Arm 5's reliance on the true hand (`probe_oracle.py` against itself; points lost, moves changed):
 
@@ -147,13 +149,15 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 | arm 5's input | seed 1 | seed 0 |
 |---|---|---|
 | true facts (oracle) | 59.3% (57.1–61.4) | 58.7% |
-| arm 3's belief net | **56.1%** (54.0–58.3) | 54.6% |
+| arm 3's belief net | **56.1%** (54.0–58.3); 54.9% with arm 3 at 10k | 54.6% |
 | card counter | **54.8%** (52.6–57.0) | 55.2% |
 | average (no information) | 48.6% | 49.4% |
 
 - **Seed 1 replicates seed 0 at 10k almost number for number.** Arm 5 beats arm 1 by 7–9 points with the oracle, and by 5–6 points deployed with a public estimate (counter or arm 3's net).
 - **Without hand information it is level with arm 1**, so the edge is the information, not general strength.
-- **Seed 1's arm 3 falls behind arm 1** (44% at 6000, 43% at 8000), worse than seed 0's level 48–52%.
+- **Seed 1's arm 3 fell behind arm 1** (44% at 6000, 43% at 8000) but is level again at 10k (51.1%), as in seed 0.
+- **Arm 4 (the counter as input, `checks_s1_it10000_all.txt`) doesn't beat arm 1 either** (47.1%), and arm 5 beats it 64%. All four arms score 80–84% against the heuristic.
+- **Across all four seed 1 arms at 10k, only arm 5 is ahead:** mean win rate against the other arms 59.6%, against 44–48% for the rest.
 - **The seed 1 curve is smoother than seed 0's** (no 6000 dip). The 4000–8000 numbers are 53–56%, so the 10k gap is the largest.
 
 ## Caveats
