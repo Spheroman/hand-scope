@@ -556,6 +556,13 @@ Both are met.
 - **Flags:** a human's flagged moves on the Dragapult bot were mostly sub-prompts the search never sees, played out of confident habits.
 - **Playouts:** the flagged moves against the alternative, about 5–6k games per seed and opponent, show **no measurable cost** against itself or the heuristic. These refinements only pay against an opponent that exploits them.
 
+### Rewarding prizes doesn't help (`results/prize-shaping/`)
+
+- **What was tried:** arm 1 seed 1, retrained with potential-based prize shaping. Each prize taken pays off at once and each prize lost costs at once; the total over a game is zero.
+- **Result: it loses to plain arm 1**, 51% → 54% → **60%** for plain from 4000 to 8000.
+- **It doesn't come back from behind more often:** at 8000, 54% from two prizes behind against plain's 60%.
+- **Plain training is the better fix for comebacks:** arm 1 seed 0's comeback rate rises from 35% to 61% over 2000 → 10k.
+
 ### Chongwei's five questions, current answers
 
 1. **Not learned, or not valuable?**

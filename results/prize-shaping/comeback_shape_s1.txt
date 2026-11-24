@@ -1,0 +1,6 @@
+plain4000  win 77.6% | behind>=2 in 35% of games, comeback 54.3% [51-58] (n=694) | behind>=3 in 18%, comeback 32.9% [28-38] (n=365) | holds a 2+ lead 90.8%
+shaped4000 win 75.8% | behind>=2 in 36% of games, comeback 52.4% [49-56] (n=725) | behind>=3 in 21%, comeback 36.5% [32-41] (n=427) | holds a 2+ lead 88.2%
+plain6000  win 79.0% | behind>=2 in 35% of games, comeback 53.7% [50-57] (n=707) | behind>=3 in 18%, comeback 33.3% [29-38] (n=366) | holds a 2+ lead 92.8%
+shaped6000 win 80.2% | behind>=2 in 35% of games, comeback 57.9% [54-62] (n=701) | behind>=3 in 19%, comeback 38.5% [34-44] (n=374) | holds a 2+ lead 92.4%
+plain8000  win 82.7% | behind>=2 in 33% of games, comeback 59.7% [56-63] (n=657) | behind>=3 in 17%, comeback 42.4% [37-48] (n=342) | holds a 2+ lead 93.7%
+shaped8000 win 80.0% | behind>=2 in 34% of games, comeback 54.3% [51-58] (n=670) | behind>=3 in 17%, comeback 34.4% [30-40] (n=346) | holds a 2+ lead 92.4%

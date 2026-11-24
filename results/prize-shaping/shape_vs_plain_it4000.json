@@ -1,0 +1,14 @@
+{
+ "games": 2000,
+ "pairs": {
+  "plain|shaped": 0.511
+ },
+ "baseline": {
+  "plain": 0.775,
+  "shaped": 0.7485
+ },
+ "mean_vs_others": {
+  "plain": 0.511,
+  "shaped": 0.489
+ }
+}
