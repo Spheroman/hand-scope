@@ -124,10 +124,40 @@ counter's exact memory beats arm 3's learned guess: a revealed Lisia's Appeal th
 
 - **No belief arm beats arm 1 at 2000,** as in seed 0.
 - **Against `heuristic_absol`, the belief arms again score higher than arm 1:** 70–74% vs 67.5%. That replicates seed 0's pattern.
-- **Seed 1's later checkpoints decide whether arm 5's long-training edge replicates.**
+- **Seed 1's later checkpoints decide whether arm 5's long-training edge replicates.** They do (next section).
+
+## Seed 1, 4000 → 10,000 (`checks_s1_it*.txt`, `checks_s1_it8000_arm3.txt`)
+
+| pairing (row arm's win rate) | 4000 | 6000 | 8000 | 10,000 |
+|---|---|---|---|---|
+| arm 5 vs arm 1 | 53.5% | 55.6% | 53.5% | **57.5%** |
+| arm 5 vs arm 3 | 52.0% | 58.0% | **60.0%** | (arm 3 still training) |
+| arm 3 vs arm 1 | 49.4% | 44.0% | 42.6% | |
+
+Arm 5's reliance on the true hand (`probe_oracle.py` against itself; points lost, moves changed):
+
+| input replaced by | 6000 | 8000 | 10,000 | seed 0 at 10,000 |
+|---|---|---|---|---|
+| the facts' average | −3.9 (5.2%) | −5.6 (7.1%) | **−6.7 (7.3%)** | −6.5 (7.4%) |
+| another position's facts | −5.0 (6.3%) | −7.5 (8.3%) | **−10.4 (9.1%)** | −10.4 (9.7%) |
+| card counter | −1.6 (3.1%) | −3.2 (4.4%) | **−3.4 (4.7%)** | −2.8 (5.2%) |
+
+Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's belief net taken at 8000):
+
+| arm 5's input | seed 1 | seed 0 |
+|---|---|---|
+| true facts (oracle) | 59.3% (57.1–61.4) | 58.7% |
+| arm 3's belief net | **56.1%** (54.0–58.3) | 54.6% |
+| card counter | **54.8%** (52.6–57.0) | 55.2% |
+| average (no information) | 48.6% | 49.4% |
+
+- **Seed 1 replicates seed 0 at 10k almost number for number.** Arm 5 beats arm 1 by 7–9 points with the oracle, and by 5–6 points deployed with a public estimate (counter or arm 3's net).
+- **Without hand information it is level with arm 1**, so the edge is the information, not general strength.
+- **Seed 1's arm 3 falls behind arm 1** (44% at 6000, 43% at 8000), worse than seed 0's level 48–52%.
+- **The seed 1 curve is smoother than seed 0's** (no 6000 dip). The 4000–8000 numbers are 53–56%, so the 10k gap is the largest.
 
 ## Caveats
 
-- **Seeds:** seed 0 only for 4000–8000. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).
+- **Seeds:** two seeds (0 and 1) for arms 1, 3 and 5; arm 4 has seed 1 only. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).
 - **Convergence:** the runs are not converged.
 - **Probe opponents:** the oracle probe plays against the unchanged checkpoint, so it measures reliance, not absolute strength.

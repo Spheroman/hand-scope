@@ -511,15 +511,18 @@ Both are met.
 - **Absol seed 0 of arms 1, 3 and 5 continued from 2000 toward 10k.** Seed 1 of arms 1, 3, 4 and 5 is training from scratch, and so are Dragapult extensions of arms 1, 3, 4 and 5a.
 - **Arm 5's reliance on the true hand grows with training.**
 
-  | | 2000 | 4000 | 6000 | 8000 |
-  |---|---|---|---|---|
-  | moves changed by an uninformative input | 1.3% | 4.0% | 6.2% | 7.3% |
-  | win-rate cost of that input | ~0 | ~0 | −6.3 | −5.7 |
-  | win-rate cost of misinformation | — | — | — | −9.4 |
+  | seed 0 | 2000 | 4000 | 6000 | 8000 | 10,000 | seed 1 at 10,000 |
+  |---|---|---|---|---|---|---|
+  | moves changed by an uninformative input | 1.3% | 4.0% | 6.2% | 7.3% | 7.4% | 7.3% |
+  | win-rate cost of that input | ~0 | ~0 | −6.3 | −5.7 | −6.5 | −6.7 |
+  | win-rate cost of misinformation | — | — | — | −9.4 | −10.4 | −10.4 |
 
-- **Arm 5 vs arm 1:** 50.5% → 59.1% → 47.7% → 57.0%, about 55% on average from 4000.
-- **Arm 5 vs arm 3:** rises steadily, from 43.5% to 59.2%.
-- **Arm 3 vs arm 1:** about 51% throughout. One seed, so seed 1 decides.
+- **Arm 5 vs arm 1:**
+  - seed 0: 50.5% → 59.1% → 47.7% → 57.0% → **58.8%** (2000 → 10k);
+  - seed 1: 52.3% → 53.5% → 55.6% → 53.5% → **57.5%**.
+- **Arm 5 vs arm 3:** rises in both seeds, to 61.0% (seed 0, 10k) and 60.0% (seed 1, 8000).
+- **Arm 3 vs arm 1:** seed 0 is level (48–52%); seed 1 falls behind (44% at 6000, 43% at 8000). Arm 3 never beats arm 1.
+- **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
 ### A learned belief predicts well but isn't used
 
@@ -529,8 +532,17 @@ Both are met.
 
 ### Privileged training, public play
 
-- **Arm 5's policy fed the card counter** (no oracle) beats arm 1 at 8000 **53.9%**; fed arm 3's belief, **52.3%**.
-- **With no information it loses** (47.4%): its edge is the information.
+- **Arm 5's policy fed a public estimate instead of the oracle still beats arm 1** (both at 10k):
+
+  | arm 5's input | seed 0 | seed 1 |
+  |---|---|---|
+  | true facts (oracle) | 58.7% | 59.3% |
+  | card counter | **55.2%** | **54.8%** |
+  | arm 3's belief net | **54.6%** | **56.1%** |
+  | no information | 49.4% | 48.6% |
+
+  At 8000 (seed 0) the gains were smaller: counter 53.9%, arm 3's belief 52.3%.
+- **With no information it is level with arm 1**: its edge is the information.
 - **Where the hand changes arm 5's move** (8–10% of decisions), both public estimates recover the true-hand move about 66% of the time. The rest needs truly hidden cards.
 
 ### Human play and the policy's habits (`results/mistakes/`, PR #17)
@@ -543,10 +555,10 @@ Both are met.
 1. **Not learned, or not valuable?**
    - **Dragapult:** not valuable.
    - **Absol:** valuable (+5.4 to a search). Learned only by the oracle arm, and only with long training. A learned belief is good enough as an input, but a policy trained on its own beliefs doesn't learn to act on them.
-2. **Win-rate impact:** about +5–7 points with perfect information (search, or the oracle policy at 8000); +2–4 from public information used by the oracle-trained policy.
+2. **Win-rate impact:** about +5–9 points with perfect information (search +5.4; the oracle policy +7–9 at 10k); +5–6 from public information used by the oracle-trained policy at 10k, in both seeds.
 3. **How common:** about 6% of positions beyond search noise; 8–10% of arm 5's decisions. Each single flagged decision is worth under about 2 points.
 4. **Is one case enough?** No. Single checkpoints swing ±10 points (59% → 48% → 57%), so the claim needs seeds and several checkpoints.
-5. **Fair comparison:** belief arms need longer, as Chongwei expected. Compare learning curves at matched iterations across seeds to a plateau. Still missing: convergence, a third seed, and a same-size meaningless-input control.
+5. **Fair comparison:** belief arms need longer, as Chongwei expected. Compare learning curves at matched iterations across seeds to a plateau. Two seeds now agree at 10k. Still missing: convergence, a third seed, and a same-size meaningless-input control.
 
 ### Next (agreed with the team)
 
