@@ -527,9 +527,9 @@ Both are met.
 
 ### Dragapult with longer training (`results/drag-long/`)
 
-- **Arm 5a (oracle) vs arm 1:** 50.6% at 4000, 52.6% at 8000. The edge is at most 1–3 points, at the edge of noise.
-- **Reliance on the true hand grows, but stays about half of Absol's:** an uninformative input costs 3.0 points at 8000 (3.3% of moves change), against 5.7 points (7.3%) for Absol's arm 5.
-- **Fed the counter, arm 5a is level with arm 1 (50.0%).** The two decks keep their contrast: the hand is worth learning in Absol, and barely in Dragapult.
+- **Arm 5a (oracle) vs arm 1:** 50.6% at 4000, 52.6% at 8000, **51.0% at 10k**: no edge.
+- **At 10k the hand is worth nothing to it:** an uninformative input changes 4.1% of its moves and costs +0.2 points. For Absol's arm 5 the same input costs 6.5–6.7 points. Only misinformation hurts (−3.6, against −10.4 in Absol).
+- **Fed the counter, arm 5a is level with arm 1** (50.0% at 8000, 49.6% at 10k). The two decks keep their contrast: the hand is worth learning in Absol, and barely in Dragapult.
 
 ### A learned belief predicts well but isn't used
 

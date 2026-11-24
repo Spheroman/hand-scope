@@ -1,0 +1,14 @@
+== Dragapult at 10000: arm 5a (oracle) vs arm 1, and each vs heuristic_v5
+arm1     vs heuristic_v5: 92.8% [91.6%, 93.9%]
+arm5a    vs heuristic_v5: 94.0% [92.9%, 95.0%]
+arm1     vs arm5a   : 48.9% [46.8%, 51.1%]
+mean vs the other arms: {'arm1': '48.9%', 'arm5a': '51.0%'}
+== Dragapult arm 5a at 10000, oracle probe vs itself
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+constant  probed side wins  50.2%  [48.1%, 52.4%]  n=2000  greedy move changed in 4.07% of 195883 choices
+counter   probed side wins  49.9%  [47.7%, 52.0%]  n=2000  greedy move changed in 2.67% of 195762 choices
+shuffled  probed side wins  46.4%  [44.2%, 48.6%]  n=2000  greedy move changed in 5.42% of 194433 choices
+== Dragapult arm 5a at 10000 vs arm 1 at 10000, by arm 5a's input
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+counter   probed side wins  49.6%  [47.5%, 51.8%]  n=2000  greedy move changed in 2.74% of 198793 choices
+constant  probed side wins  49.1%  [46.9%, 51.3%]  n=2000  greedy move changed in 4.08% of 198059 choices
