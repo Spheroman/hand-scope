@@ -524,6 +524,12 @@ Both are met.
 - **Arm 3 vs arm 1:** seed 0 is level (48–52%); seed 1 falls behind (44% at 6000, 43% at 8000). Arm 3 never beats arm 1.
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
+### Dragapult with longer training (`results/drag-long/`)
+
+- **Arm 5a (oracle) vs arm 1:** 50.6% at 4000, 52.6% at 8000. The edge is at most 1–3 points, at the edge of noise.
+- **Reliance on the true hand grows, but stays about half of Absol's:** an uninformative input costs 3.0 points at 8000 (3.3% of moves change), against 5.7 points (7.3%) for Absol's arm 5.
+- **Fed the counter, arm 5a is level with arm 1 (50.0%).** The two decks keep their contrast: the hand is worth learning in Absol, and barely in Dragapult.
+
 ### A learned belief predicts well but isn't used
 
 - **Prediction:** arm 3's belief net is the best hand predictor (BCE 0.326, against 0.331 for the counter with memory).
