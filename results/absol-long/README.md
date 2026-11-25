@@ -83,6 +83,23 @@ The final checkpoint.
   - with no information, 49.4%;
   - the oracle itself scores 58.7%.
 
+## Beyond 10k: seed 0 at 14,000 (`checks_it14000.txt`)
+
+Arms 1, 3 and 5 of both seeds are training on toward 20k. Seed 0 arm 3 isn't at 14k yet.
+
+| | 10,000 | 14,000 |
+|---|---|---|
+| arm 5 vs arm 1 | 58.8% | **56.1%** (58.2% on the probe's game set) |
+| arm 5 fed the counter, vs arm 1 | 55.2% | 53.4% |
+| arm 5 fed no information, vs arm 1 | 49.4% | 48.9% |
+| reliance: uninformative input (moves changed) | −6.5 (7.4%) | −7.1 (7.1%) |
+| reliance: another position's facts | −10.4 (9.7%) | −8.1 (9.1%) |
+| reliance: counter | −2.8 (5.2%) | −3.3 (4.9%) |
+
+- **The oracle edge is steady, not growing:** arm 5 is still 6–8 points ahead of arm 1.
+- **Arm 5's reliance on the hand has levelled off** at about 7% of moves.
+- **Arm 1 hasn't caught up.** It gets no implicit hand knowledge from 40% more training.
+
 ## Arm 5's policy without the oracle (`arm5_with_arm3_belief.txt`, iteration 8000)
 
 | arm 5's hand input | vs arm 1 | vs the unchanged arm 5 |
