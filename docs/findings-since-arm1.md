@@ -525,6 +525,18 @@ Both are met.
 - **Arm 4 (counter input, seed 1 at 10k) vs arm 1: 47.1%.** Only the oracle-trained arm 5 learns to use hand information (arm 5 vs arm 4: 64.1%).
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
+### Past 10k, the learned belief starts to pay (Absol, `results/absol-long/`)
+
+- **Arm 3 vs arm 1 at 14k: 54.9% (seed 0) and 62.4% (seed 1).** Through 10k arm 3 had been level with arm 1 or behind it. On seed 1 it also beats the oracle arm 5 (53.9%).
+- **Arm 3's policy now relies on its belief net.** At 6000 replacing the belief cost ≤1 point. At 14k an uninformative belief costs 3.4 points (seed 0) and 11.8 (seed 1).
+- **Its lead over arm 1 comes from the belief.** With the belief blanked it is level with arm 1 (50.3%) or behind it (44.1%).
+- **Feeding it the true hand adds nothing** (+0–1 points), and the card counter substitutes almost perfectly.
+- **The training-time story:**
+  - A learned belief is learned early: its prediction is the best by 6000.
+  - The policy only learns to act on it much later, between 10k and 14k.
+  - The oracle arm learned to act on its input earlier, by about 4000–8000.
+  - That is why short runs showed a null.
+
 ### Dragapult with longer training (`results/drag-long/`)
 
 - **Arm 5a (oracle) vs arm 1:** 50.6% at 4000, 52.6% at 8000, **51.0% at 10k**: no edge.

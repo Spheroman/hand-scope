@@ -100,7 +100,25 @@ Arms 1, 3 and 5 of both seeds are training on toward 20k. The arm 3 runs aren't 
 
 - **Seed 0 with arm 3 at 14k (`checks_it14000_all.txt`):** arm 5 beats arm 1 56.1% but arm 3 only 52.8%. For the first time, arm 3 beats arm 1 (**54.9%**, 52.7–57.0). Arm 5 fed arm 3's belief net beats arm 1 54.4%.
 - **Seed 1 at 14k replicates it, more strongly (`checks_s1_it14000_all.txt`):** arm 3 beats arm 1 **62.4%** (60.3–64.5) and even beats arm 5, **53.9%**. Arm 5 beats arm 1 59.4%, and 56.1% when fed arm 3's belief net. Mean vs the other arms: arm 3 58.1%, arm 5 52.8%, arm 1 39.1%.
-- **So after 10k, the learned-belief arm starts to pull ahead in both seeds**, having been level or behind through 10k. Whether its policy now relies on the belief is in `arm3_probes_14000.txt`.
+- **So after 10k, the learned-belief arm starts to pull ahead in both seeds**, having been level or behind through 10k.
+
+### Arm 3 now relies on its belief (`arm3_probes_14000.txt`)
+
+Arm 3's belief input replaced, at 14k (`probe.py`). Win rates; moves changed in brackets.
+
+| arm 3's belief replaced by | vs unchanged arm 3, seed 0 | vs unchanged arm 3, seed 1 | vs arm 1, seed 0 | vs arm 1, seed 1 |
+|---|---|---|---|---|
+| unchanged | 50.0% | 50.0% | 56.5% | 64.2% |
+| average prediction (no information) | 46.6% (5.3%) | **38.2%** (6.5%) | **50.3%** | **44.1%** |
+| another position's prediction | 43.8% (7.2%) | **36.4%** (8.4%) | | |
+| card counter | 48.5% (2.0%) | 49.6% (2.0%) | | |
+| the true facts | 51.2% (3.7%) | 50.1% (4.3%) | 57.6% | 63.6% |
+
+- **At 6000 arm 3 ignored its belief** (every replacement cost ≤1.1 points). **At 14k it depends on it:** an uninformative input costs 3.4 points (seed 0) and 11.8 points (seed 1), misinformation 6.2 and 13.6.
+- **Arm 3's lead over arm 1 is all belief.** Without its belief it is level with arm 1 (seed 0, 50.3%) or behind it (seed 1, 44.1%).
+- **The true hand adds nothing over its own belief** (+1.2 / +0.1; against arm 1 +1.1 / −0.6). The policy gets as much from its prediction as from the truth.
+- **The card counter is a near-perfect substitute** (−1.5 / −0.4). That fits: the counter and the belief net carry mostly the same, public, information.
+- **Seed 1 relies on it more than arm 5 relies on the oracle** at 14k (−11.8 against −7.2 for an uninformative input).
 - **The oracle edge is steady in both seeds, not growing:** arm 5 is 6–9 points ahead of arm 1 at 14k, as at 10k.
 - **Arm 5's reliance on the hand has levelled off** at about 7% of moves.
 - **Arm 1 hasn't caught up.** It gets no implicit hand knowledge from 40% more training.
