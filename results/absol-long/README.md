@@ -98,7 +98,9 @@ Arms 1, 3 and 5 of both seeds are training on toward 20k. The arm 3 runs aren't 
 
 \* the probe's own game set.
 
-- **Seed 0 with arm 3 at 14k (`checks_it14000_all.txt`):** arm 5 beats arm 1 56.1% but arm 3 only 52.8%. For the first time, arm 3 beats arm 1 (**54.9%**, 52.7–57.0). That's one checkpoint of one seed, and checkpoints have swung ±10 points, so seed 1 and 16k decide whether it holds. Arm 5 fed arm 3's belief net beats arm 1 54.4%.
+- **Seed 0 with arm 3 at 14k (`checks_it14000_all.txt`):** arm 5 beats arm 1 56.1% but arm 3 only 52.8%. For the first time, arm 3 beats arm 1 (**54.9%**, 52.7–57.0). Arm 5 fed arm 3's belief net beats arm 1 54.4%.
+- **Seed 1 at 14k replicates it, more strongly (`checks_s1_it14000_all.txt`):** arm 3 beats arm 1 **62.4%** (60.3–64.5) and even beats arm 5, **53.9%**. Arm 5 beats arm 1 59.4%, and 56.1% when fed arm 3's belief net. Mean vs the other arms: arm 3 58.1%, arm 5 52.8%, arm 1 39.1%.
+- **So after 10k, the learned-belief arm starts to pull ahead in both seeds**, having been level or behind through 10k. Whether its policy now relies on the belief is in `arm3_probes_14000.txt`.
 - **The oracle edge is steady in both seeds, not growing:** arm 5 is 6–9 points ahead of arm 1 at 14k, as at 10k.
 - **Arm 5's reliance on the hand has levelled off** at about 7% of moves.
 - **Arm 1 hasn't caught up.** It gets no implicit hand knowledge from 40% more training.
