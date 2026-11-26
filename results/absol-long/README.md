@@ -83,20 +83,22 @@ The final checkpoint.
   - with no information, 49.4%;
   - the oracle itself scores 58.7%.
 
-## Beyond 10k: seed 0 at 14,000 (`checks_it14000.txt`)
+## Beyond 10k: arm 5 vs arm 1 at 14,000 (`checks_it14000.txt`, `checks_s1_it14000.txt`)
 
-Arms 1, 3 and 5 of both seeds are training on toward 20k. Seed 0 arm 3 isn't at 14k yet.
+Arms 1, 3 and 5 of both seeds are training on toward 20k. The arm 3 runs aren't at 14k yet.
 
-| | 10,000 | 14,000 |
-|---|---|---|
-| arm 5 vs arm 1 | 58.8% | **56.1%** (58.2% on the probe's game set) |
-| arm 5 fed the counter, vs arm 1 | 55.2% | 53.4% |
-| arm 5 fed no information, vs arm 1 | 49.4% | 48.9% |
-| reliance: uninformative input (moves changed) | −6.5 (7.4%) | −7.1 (7.1%) |
-| reliance: another position's facts | −10.4 (9.7%) | −8.1 (9.1%) |
-| reliance: counter | −2.8 (5.2%) | −3.3 (4.9%) |
+| | seed 0, 10k | seed 0, 14k | seed 1, 10k | seed 1, 14k |
+|---|---|---|---|---|
+| arm 5 vs arm 1 | 58.8% | **56.1%** (58.2%*) | 57.5% (59.3%*) | **59.5%** (58.2%*) |
+| arm 5 fed the counter, vs arm 1 | 55.2% | 53.4% | 54.8% | 54.6% |
+| arm 5 fed no information, vs arm 1 | 49.4% | 48.9% | 48.6% | 50.0% |
+| reliance: uninformative input (moves changed) | −6.5 (7.4%) | −7.1 (7.1%) | −6.7 (7.3%) | −7.2 (7.5%) |
+| reliance: another position's facts | −10.4 (9.7%) | −8.1 (9.1%) | −10.4 (9.1%) | −8.7 (9.1%) |
+| reliance: counter | −2.8 (5.2%) | −3.3 (4.9%) | −3.4 (4.7%) | −3.4 (4.6%) |
 
-- **The oracle edge is steady, not growing:** arm 5 is still 6–8 points ahead of arm 1.
+\* the probe's own game set.
+
+- **The oracle edge is steady in both seeds, not growing:** arm 5 is 6–9 points ahead of arm 1 at 14k, as at 10k.
 - **Arm 5's reliance on the hand has levelled off** at about 7% of moves.
 - **Arm 1 hasn't caught up.** It gets no implicit hand knowledge from 40% more training.
 
