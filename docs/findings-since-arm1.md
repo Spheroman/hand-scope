@@ -521,7 +521,7 @@ Both are met.
   - seed 0: 50.5% → 59.1% → 47.7% → 57.0% → **58.8%** (2000 → 10k);
   - seed 1: 47.7% → 53.5% → 55.6% → 53.5% → **57.5%**.
 - **Arm 5 vs arm 3:** rises in both seeds, to 61.0% (seed 0, 10k) and 60.0% (seed 1, 8000).
-- **Arm 3 vs arm 1:** level in both seeds at 10k (47.8%, 51.1%); seed 1 dipped to 43–44% at 6000–8000. Arm 3 never clearly beats arm 1.
+- **Arm 3 vs arm 1:** level in both seeds at 10k (47.8%, 51.1%); seed 1 dipped to 43–44% at 6000–8000. Through 10k arm 3 never clearly beats arm 1; by 14k it does (see below).
 - **Arm 4 (counter input, seed 1 at 10k) vs arm 1: 47.1%.** Only the oracle-trained arm 5 learns to use hand information (arm 5 vs arm 4: 64.1%).
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
@@ -543,7 +543,7 @@ Both are met.
 - **At 10k the hand is worth nothing to it:** an uninformative input changes 4.1% of its moves and costs +0.2 points. For Absol's arm 5 the same input costs 6.5–6.7 points. Only misinformation hurts (−3.6, against −10.4 in Absol).
 - **Fed the counter, arm 5a is level with arm 1** (50.0% at 8000, 49.6% at 10k). The two decks keep their contrast: the hand is worth learning in Absol, and barely in Dragapult.
 
-### A learned belief predicts well but isn't used
+### A learned belief predicts well but isn't used (through 10k)
 
 - **Prediction:** arm 3's belief net is the best hand predictor (BCE 0.326, against 0.331 for the counter with memory).
 - **Use:** its policy relies on it by about 1 point, and even the true hand doesn't help arm 3 against arm 1.
@@ -580,7 +580,7 @@ Both are met.
 
 1. **Not learned, or not valuable?**
    - **Dragapult:** not valuable.
-   - **Absol:** valuable (+5.4 to a search). Learned only by the oracle arm, and only with long training. A learned belief is good enough as an input, but a policy trained on its own beliefs doesn't learn to act on them.
+   - **Absol:** valuable (+5.4 to a search). Learned by the oracle arm after 4000–8000 iterations, and by the learned-belief arm 3 only after 10k. By 14k, arm 3 relies on its belief and beats arm 1 in both seeds (54.9%, 62.4%).
 2. **Win-rate impact:** about +5–9 points with perfect information (search +5.4; the oracle policy +7–9 at 10k); +5–6 from public information used by the oracle-trained policy at 10k, in both seeds.
 3. **How common:** about 6% of positions beyond search noise; 8–10% of arm 5's decisions. Each single flagged decision is worth under about 2 points.
 4. **Is one case enough?** No. Single checkpoints swing ±10 points (59% → 48% → 57%), so the claim needs seeds and several checkpoints.
