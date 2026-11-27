@@ -120,6 +120,11 @@ Arm 3's belief input replaced, at 14k (`probe.py`). Win rates; moves changed in 
 - **The card counter is a near-perfect substitute** (−1.5 / −0.4). That fits: the counter and the belief net carry mostly the same, public, information.
 - **Seed 1 relies on it more than arm 5 relies on the oracle** at 14k (−11.8 against −7.2 for an uninformative input).
 - **Seed 0 at 16k (`checks_it16000_arm3.txt`): the edge shrinks.** Arm 3 vs arm 1 is 52.9% (51.1% on the probe's game set), down from 54.9 / 56.5% at 14k. Arm 5 beats arm 3 55.1%. Arm 3's reliance is unchanged: blanking the belief costs 3.0 points, misinformation 5.8. So seed 0's 14k lead was at least partly a good checkpoint; seed 1 at 16k is the check.
+- **Seed 1 at 16k (`checks_s1_it16000_arm3.txt`): the lead grows.** Arm 3 beats arm 1 **66.6%** (67.2% on the probe's game set) and arm 5 **60.7%**. Mean vs the other arms: arm 3 63.7%, arm 5 48.2%, arm 1 38.1%.
+  - With its belief blanked, it falls to **41.3%** against arm 1: a 26-point swing.
+  - Against itself, blanking costs 7.8 points and misinformation 9.5.
+  - The true hand still adds nothing (−0.5 / −1.2), and the counter substitutes perfectly (+0.1).
+- **The two seeds now differ:** seed 1's arm 3 is far ahead of both arms on the strength of its belief; seed 0's is a little ahead of arm 1 and behind arm 5. In both, the policy relies on the belief (3–8 points), which it didn't at 6000.
 - **The oracle edge is steady or slowly shrinking:** arm 5 is 6–9 points ahead of arm 1 at 14k, and 4.5–7 at 16k (54.5–57%).
 - **At 16k arm 5 without information is slightly below arm 1** (45–48%), so its network is now a little more specialised to having the hand.
 - **Arm 5's reliance on the hand has levelled off** at about 7% of moves.

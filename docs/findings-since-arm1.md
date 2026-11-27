@@ -527,9 +527,9 @@ Both are met.
 
 ### Past 10k, the learned belief starts to pay (Absol, `results/absol-long/`)
 
-- **Arm 3 vs arm 1 at 14k: 54.9% (seed 0) and 62.4% (seed 1).** Through 10k arm 3 had been level with arm 1 or behind it. On seed 1 it also beats the oracle arm 5 (53.9%).
+- **Arm 3 vs arm 1: 54.9% / 62.4% at 14k, 52.9% / 66.6% at 16k (seed 0 / seed 1).** Seed 1's arm 3 at 16k also beats arm 5 60.7%. Through 10k arm 3 had been level with arm 1 or behind it. On seed 1 it also beats the oracle arm 5 (53.9%).
 - **Arm 3's policy now relies on its belief net.** At 6000 replacing the belief cost ≤1 point. At 14k an uninformative belief costs 3.4 points (seed 0) and 11.8 (seed 1).
-- **Its lead over arm 1 comes from the belief.** With the belief blanked it is level with arm 1 (50.3%) or behind it (44.1%).
+- **Its lead over arm 1 comes from the belief.** With the belief blanked it is level with arm 1 (seed 0, 50.3% at 14k) or behind it (seed 1, 44.1% at 14k, 41.3% at 16k, a 26-point swing).
 - **Feeding it the true hand adds nothing** (+0–1 points), and the card counter substitutes almost perfectly.
 - **The training-time story:**
   - A learned belief is learned early: its prediction is the best by 6000.
