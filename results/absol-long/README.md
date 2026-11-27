@@ -83,18 +83,18 @@ The final checkpoint.
   - with no information, 49.4%;
   - the oracle itself scores 58.7%.
 
-## Beyond 10k: arm 5 vs arm 1 at 14,000 (`checks_it14000.txt`, `checks_s1_it14000.txt`)
+## Beyond 10k: arm 5 vs arm 1 at 14,000 and 16,000 (`checks_it14000.txt`, `checks_s1_it14000.txt`, `checks_it16000_arm15.txt`)
 
 Arms 1, 3 and 5 of both seeds are training on toward 20k. The arm 3 runs aren't at 14k yet.
 
-| | seed 0, 10k | seed 0, 14k | seed 1, 10k | seed 1, 14k |
-|---|---|---|---|---|
-| arm 5 vs arm 1 | 58.8% | **56.1%** (58.2%*) | 57.5% (59.3%*) | **59.5%** (58.2%*) |
-| arm 5 fed the counter, vs arm 1 | 55.2% | 53.4% | 54.8% | 54.6% |
-| arm 5 fed no information, vs arm 1 | 49.4% | 48.9% | 48.6% | 50.0% |
-| reliance: uninformative input (moves changed) | −6.5 (7.4%) | −7.1 (7.1%) | −6.7 (7.3%) | −7.2 (7.5%) |
-| reliance: another position's facts | −10.4 (9.7%) | −8.1 (9.1%) | −10.4 (9.1%) | −8.7 (9.1%) |
-| reliance: counter | −2.8 (5.2%) | −3.3 (4.9%) | −3.4 (4.7%) | −3.4 (4.6%) |
+| | seed 0, 10k | seed 0, 14k | seed 0, 16k | seed 1, 10k | seed 1, 14k | seed 1, 16k |
+|---|---|---|---|---|---|---|
+| arm 5 vs arm 1 | 58.8% | **56.1%** (58.2%*) | **54.5%** (56.0%*) | 57.5% (59.3%*) | **59.5%** (58.2%*) | **57.0%** (54.5%*) |
+| arm 5 fed the counter, vs arm 1 | 55.2% | 53.4% | 51.2% | 54.8% | 54.6% | 53.1% |
+| arm 5 fed no information, vs arm 1 | 49.4% | 48.9% | 45.1% | 48.6% | 50.0% | 47.8% |
+| reliance: uninformative input (moves changed) | −6.5 (7.4%) | −7.1 (7.1%) | −7.8 (8.0%) | −6.7 (7.3%) | −7.2 (7.5%) | −5.5 (7.7%) |
+| reliance: another position's facts | −10.4 (9.7%) | −8.1 (9.1%) | −9.5 (8.8%) | −10.4 (9.1%) | −8.7 (9.1%) | −8.3 (9.0%) |
+| reliance: counter | −2.8 (5.2%) | −3.3 (4.9%) | −3.0 (4.7%) | −3.4 (4.7%) | −3.4 (4.6%) | −3.4 (4.9%) |
 
 \* the probe's own game set.
 
@@ -119,7 +119,8 @@ Arm 3's belief input replaced, at 14k (`probe.py`). Win rates; moves changed in 
 - **The true hand adds nothing over its own belief** (+1.2 / +0.1; against arm 1 +1.1 / −0.6). The policy gets as much from its prediction as from the truth.
 - **The card counter is a near-perfect substitute** (−1.5 / −0.4). That fits: the counter and the belief net carry mostly the same, public, information.
 - **Seed 1 relies on it more than arm 5 relies on the oracle** at 14k (−11.8 against −7.2 for an uninformative input).
-- **The oracle edge is steady in both seeds, not growing:** arm 5 is 6–9 points ahead of arm 1 at 14k, as at 10k.
+- **The oracle edge is steady or slowly shrinking:** arm 5 is 6–9 points ahead of arm 1 at 14k, and 4.5–7 at 16k (54.5–57%).
+- **At 16k arm 5 without information is slightly below arm 1** (45–48%), so its network is now a little more specialised to having the hand.
 - **Arm 5's reliance on the hand has levelled off** at about 7% of moves.
 - **Arm 1 hasn't caught up.** It gets no implicit hand knowledge from 40% more training.
 
