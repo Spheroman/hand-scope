@@ -124,6 +124,7 @@ Arm 3's belief input replaced, at 14k (`probe.py`). Win rates; moves changed in 
   - With its belief blanked, it falls to **41.3%** against arm 1: a 26-point swing.
   - Against itself, blanking costs 7.8 points and misinformation 9.5.
   - The true hand still adds nothing (−0.5 / −1.2), and the counter substitutes perfectly (+0.1).
+- **Seed 0 at 20k (`checks_it20000_arm3.txt`): arm 1 leads everything.** Arm 1 beats arm 3 **59.9%** and arm 5 58.7%; arm 5 beats arm 3 53.8%. Mean vs the other arms: arm 1 59.3%, arm 5 47.6%, arm 3 43.1%. Arm 3 still leans on its belief a little (blanking it costs 2.2 points, misinformation 3.6), and the true hand adds nothing (−1.0).
 - **The two seeds now differ:** seed 1's arm 3 is far ahead of both arms on the strength of its belief; seed 0's is a little ahead of arm 1 and behind arm 5. In both, the policy relies on the belief (3–8 points), which it didn't at 6000.
 - **Seed 1 at 20k (`checks_s1_it20000_arm15.txt`): the oracle edge is gone.** Arm 1 now beats arm 5 **54.1%** (52.0–56.3; 52.6% on the probe's game set). Fed the counter, arm 5 wins 45.2%, and with no information 40.6%. Arm 5 still relies on the hand as much as before: an uninformative input costs 5.5 points, misinformation 7.8 (7.8% / 9.2% of moves change). Arm 5 still beats the heuristic more often than arm 1 does (87.3% vs 84.0%), so it hasn't simply got weaker; which side moved:
   - **arm 1 jumped from 16k to 20k:** its 20k checkpoint beats its 16k one **62.9%**, and beats arm 5 at 16k 58.1% (`checks_s1_16k_vs_20k.txt`);

@@ -1,0 +1,15 @@
+== seed 0 matrix at 20000 (arms 1, 3, 5)
+arm1     vs arm3    : 59.9% [57.7%, 62.0%]
+arm1     vs arm5    : 58.7% [56.5%, 60.8%]
+arm3     vs arm5    : 46.2% [44.0%, 48.4%]
+mean vs the other arms: {'arm1': '59.3%', 'arm3': '43.1%', 'arm5': '47.6%'}
+== s0: arm 3 at 20000, belief replaced, vs the unchanged arm 3
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+constant  probed side wins  47.8%  [45.6%, 50.0%]  n=2000  greedy move changed in 4.37% of 151093 choices
+counter   probed side wins  49.6%  [47.4%, 51.8%]  n=2000  greedy move changed in 1.83% of 152835 choices
+oracle    probed side wins  49.0%  [46.8%, 51.2%]  n=2000  greedy move changed in 3.89% of 152687 choices
+shuffled  probed side wins  46.4%  [44.2%, 48.5%]  n=2000  greedy move changed in 5.88% of 151125 choices
+== s0: arm 3 at 20000, belief replaced, vs arm 1 at 20000
+same      probed side wins  40.2%  [38.0%, 42.3%]  n=2000
+constant  probed side wins  37.9%  [35.7%, 40.0%]  n=2000  greedy move changed in 4.56% of 141008 choices
+oracle    probed side wins  39.8%  [37.7%, 42.0%]  n=2000  greedy move changed in 4.02% of 143406 choices
