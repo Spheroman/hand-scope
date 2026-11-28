@@ -531,7 +531,7 @@ Both are met.
 - **Arm 1 caught up; arm 5 didn't get worse.**
   - Arm 1 at 20k beats its own 16k checkpoint 61–63%. Arm 5 at 20k beats its 16k checkpoint 55–56%.
   - Arm 5 still relies on the hand as much as before (blanking it costs 5.5–7.9 points).
-- **Reading:** with enough training, the no-belief policy learns to play the matchup well enough that the hand input stops paying in head-to-head play. Hand information sped learning up rather than raising the ceiling, at least for these architectures and this budget.
+- **Reading:** with enough training, the no-belief policy plays the matchup well enough that the oracle input stops paying in head-to-head play. One interpretation is that hand information sped learning up rather than raised the final level. Neither arm has converged, so 20k doesn't settle the ceiling.
 
 ### Past 10k, the learned belief starts to pay (Absol, `results/absol-long/`)
 
