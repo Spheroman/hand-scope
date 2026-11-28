@@ -525,6 +525,14 @@ Both are met.
 - **Arm 4 (counter input, seed 1 at 10k) vs arm 1: 47.1%.** Only the oracle-trained arm 5 learns to use hand information (arm 5 vs arm 4: 64.1%).
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
+### At 20k, the oracle's lead is gone (Absol, `results/absol-long/`)
+
+- **Arm 1 beats arm 5 at 20k in both seeds:** 58.7% (seed 0) and 54.1% (seed 1). From about 4k to 16k arm 5 had led by 5–9 points.
+- **Arm 1 caught up; arm 5 didn't get worse.**
+  - Arm 1 at 20k beats its own 16k checkpoint 61–63%. Arm 5 at 20k beats its 16k checkpoint 55–56%.
+  - Arm 5 still relies on the hand as much as before (blanking it costs 5.5–7.9 points).
+- **Reading:** with enough training, the no-belief policy learns to play the matchup well enough that the hand input stops paying in head-to-head play. Hand information sped learning up rather than raising the ceiling, at least for these architectures and this budget.
+
 ### Past 10k, the learned belief starts to pay (Absol, `results/absol-long/`)
 
 - **Arm 3 vs arm 1: 54.9% / 62.4% at 14k, 52.9% / 66.6% at 16k (seed 0 / seed 1).** Seed 1's arm 3 at 16k also beats arm 5 60.7%. Through 10k arm 3 had been level with arm 1 or behind it. On seed 1 it also beats the oracle arm 5 (53.9%).
