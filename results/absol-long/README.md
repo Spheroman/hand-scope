@@ -130,6 +130,11 @@ Arm 3's belief input replaced, at 14k (`probe.py`). Win rates; moves changed in 
   - **arm 5 improved less:** 20k beats 16k 55.4%.
 
   So arm 1 caught up with a large late improvement; arm 5 didn't get worse. One seed; seed 0 at 20k is the check.
+- **Seed 0 at 20k replicates it, more strongly (`checks_it20000_arm15.txt`):** arm 1 beats arm 5 **58.7%** (56.5–60.8; 61.3% on the probe's game set).
+  - Arm 1 jumped again: 20k beats 16k 61.0%. Arm 5 improved less: 20k beats 16k 55.8%.
+  - Arm 5 still relies on the hand: an uninformative input costs 7.9 points, misinformation 9.6.
+  - Fed the counter it does as well as with the oracle against arm 1 (39.4% vs 38.7%); with no information, 34.9%.
+- **So in both seeds the oracle's head-to-head lead, present from about 4k to 16k, is gone by 20k.** The no-belief arm 1 keeps improving late (it beats its own 16k checkpoint 61–63%), and catches and passes the oracle arm. Against the heuristic, arm 5 still scores higher (86.8–87.3% vs 84.0%).
 - **The oracle edge is steady or slowly shrinking:** arm 5 is 6–9 points ahead of arm 1 at 14k, and 4.5–7 at 16k (54.5–57%).
 - **At 16k arm 5 without information is slightly below arm 1** (45–48%), so its network is now a little more specialised to having the hand.
 - **Arm 5's reliance on the hand has levelled off** at about 7% of moves.
