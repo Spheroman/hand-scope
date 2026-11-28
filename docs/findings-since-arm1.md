@@ -533,6 +533,13 @@ Both are met.
   - Arm 5 still relies on the hand as much as before (blanking it costs 5.5–7.9 points).
 - **Reading:** with enough training, the no-belief policy plays the matchup well enough that the oracle input stops paying in head-to-head play. One interpretation is that hand information sped learning up rather than raised the final level. Neither arm has converged, so 20k doesn't settle the ceiling.
 
+### Arm 3 at 20k: one seed dominant, one seed last
+
+- **Seed 1:** arm 3 beats arm 1 70.9% and arm 5 72.5%. About 15 points of its edge over arm 1 comes from its belief (blanked, it still wins 56.1%).
+- **Seed 0:** arm 3 loses to arm 1 (40.1%) and to arm 5 (46.2%); its belief is worth about 2 points.
+- **Both seeds:** the true hand adds nothing over arm 3's own prediction, and the counter substitutes for it.
+- **So a learned belief net can end up the strongest policy, but whether it does varies a lot by seed.** A third seed is training.
+
 ### Past 10k, the learned belief starts to pay (Absol, `results/absol-long/`)
 
 - **Arm 3 vs arm 1: 54.9% / 62.4% at 14k, 52.9% / 66.6% at 16k (seed 0 / seed 1).** Seed 1's arm 3 at 16k also beats arm 5 60.7%. Through 10k arm 3 had been level with arm 1 or behind it. On seed 1 it also beats the oracle arm 5 (53.9%).
