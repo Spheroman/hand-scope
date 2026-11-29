@@ -232,6 +232,7 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 | counter | −1.1 (3.6%) |
 
 - **At 8k seed 2's arm 5 relies on the hand as much as seeds 0 and 1 did**, but its head-to-head lead over arm 1 is small (51.4%, within noise; seeds 0 / 1 had 57.0 / 53.5%).
+- **Seed 2's three arms at 8k (`checks_s2_it8000_arm3.txt`):** arm 3 beats arm 1 54.6% and loses to arm 5 39.8%. Mean vs the other arms: arm 5 55.8%, arm 3 47.2%, arm 1 47.0%. Arm 3's belief barely matters yet (blanking it costs 1.0 point, misinformation 3.1), as in seeds 0 and 1 before 10k.
 
 ## Caveats
 
