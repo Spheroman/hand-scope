@@ -1,0 +1,5 @@
+== seed 1 matrix at 8000 with arm 3
+arm1     vs arm3    : 57.4% [55.2%, 59.6%]
+arm1     vs arm5    : 46.5% [44.3%, 48.7%]
+arm3     vs arm5    : 40.0% [37.9%, 42.2%]
+mean vs the other arms: {'arm1': '51.9%', 'arm3': '41.3%', 'arm5': '56.7%'}

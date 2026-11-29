@@ -1,0 +1,6 @@
+true-1ply     64.4% +-0.9%  n=10000
+uniform-1ply  59.1% +-1.0%  n=10000
+true-2ply     63.8% +-0.9%  n=10000
+uniform-2ply  59.4% +-1.0%  n=10000
+paired true - uniform (1ply): +5.4% +-1.0% over 10000 games
+paired true - uniform (2ply): +4.4% +-1.0% over 10000 games

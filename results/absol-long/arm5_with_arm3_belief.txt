@@ -1,0 +1,7 @@
+== arm 5 at 8000 with arm 3's belief, vs the unchanged arm 5
+belief    probed side wins  47.2%  [45.1%, 49.4%]  n=2000  greedy move changed in 4.27% of 152868 choices
+== arm 5 at 8000 vs arm 1 at 8000, by arm 5's input
+same      probed side wins  55.2%  [53.1%, 57.4%]  n=2000
+belief    probed side wins  52.3%  [50.1%, 54.5%]  n=2000  greedy move changed in 4.65% of 154734 choices
+counter   probed side wins  53.9%  [51.8%, 56.1%]  n=2000  greedy move changed in 4.69% of 155529 choices
+constant  probed side wins  47.4%  [45.2%, 49.6%]  n=2000  greedy move changed in 8.41% of 156835 choices

@@ -223,6 +223,7 @@ def test_play_games_native_matches_json(belief):
         for s in rj.trajs:
             tj, tn = rj.trajs[s], rn.trajs[s]
             assert tj.actions == tn.actions and tj.logps == tn.logps and tj.frames == tn.frames
+            assert tj.prizes == tn.prizes  # prize shaping sees the same counts both ways
             assert len(tj.encs) == len(tn.encs) > 0
             for a, b in zip(tj.encs, tn.encs):
                 assert_same(a, b)

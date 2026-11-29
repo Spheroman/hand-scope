@@ -1,0 +1,13 @@
+== seed 1 matrix at 6000
+arm1     vs heuristic_absol: 80.2% [78.4%, 81.9%]
+arm3     vs heuristic_absol: 80.5% [78.7%, 82.1%]
+arm5     vs heuristic_absol: 80.4% [78.6%, 82.1%]
+arm1     vs arm3    : 56.0% [53.8%, 58.1%]
+arm1     vs arm5    : 44.4% [42.2%, 46.5%]
+arm3     vs arm5    : 42.0% [39.9%, 44.2%]
+mean vs the other arms: {'arm1': '50.2%', 'arm3': '43.0%', 'arm5': '56.8%'}
+== seed 1 arm 5 at 6000, oracle probe vs itself
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+constant  probed side wins  46.1%  [43.9%, 48.2%]  n=2000  greedy move changed in 5.23% of 135153 choices
+counter   probed side wins  48.4%  [46.2%, 50.5%]  n=2000  greedy move changed in 3.12% of 138009 choices
+shuffled  probed side wins  45.0%  [42.8%, 47.2%]  n=2000  greedy move changed in 6.31% of 137107 choices

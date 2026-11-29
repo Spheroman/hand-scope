@@ -1,0 +1,14 @@
+== s1 at 20000: arm 5 vs arm 1
+arm1     vs heuristic_absol: 84.0% [82.4%, 85.6%]
+arm5     vs heuristic_absol: 87.3% [85.8%, 88.7%]
+arm1     vs arm5    : 54.1% [52.0%, 56.3%]
+mean vs the other arms: {'arm1': '54.1%', 'arm5': '45.9%'}
+== s1 arm 5 at 20000, oracle probe vs itself
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+constant  probed side wins  44.5%  [42.3%, 46.6%]  n=2000  greedy move changed in 7.78% of 144849 choices
+counter   probed side wins  47.4%  [45.3%, 49.6%]  n=2000  greedy move changed in 4.85% of 147708 choices
+shuffled  probed side wins  42.2%  [40.1%, 44.4%]  n=2000  greedy move changed in 9.19% of 143274 choices
+== s1 arm 5 at 20000 vs arm 1 at 20000, by arm 5's input
+same      probed side wins  47.4%  [45.3%, 49.6%]  n=2000
+counter   probed side wins  45.2%  [43.0%, 47.4%]  n=2000  greedy move changed in 4.82% of 157121 choices
+constant  probed side wins  40.6%  [38.4%, 42.7%]  n=2000  greedy move changed in 7.68% of 154670 choices

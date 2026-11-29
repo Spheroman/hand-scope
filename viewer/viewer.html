@@ -23,6 +23,11 @@
     --e-P: #7e57c9;
     --e-D: #46424f;
     --e-C: #9aa3a8;
+    --e-F: #b0703a;
+    --e-G: #4f9a4a;
+    --e-W: #3f86c8;
+    --e-L: #d8b62c;
+    --e-M: #7d8a96;
     --focus: #f2c14e;
     font-family: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", sans-serif;
     font-variant-numeric: tabular-nums;
@@ -262,7 +267,7 @@ function render() {
     $("list-hint").textContent = "";
     $("head").innerHTML = "";
     $("mat").innerHTML = `<div class="empty"><p>No games loaded. Drop game JSON files here, or record some with
-      <code>uv run python scripts/record_games.py ppo:results/arm1-s1/final.pt heuristic_v5 --variety 300</code>
+      <code>uv run python scripts/record_games.py ppo:results/arm1-ptr-s0/final.pt heuristic_v5 --variety 300</code>
       and open the <code>index.html</code> it writes.</p></div>`;
     $("now").innerHTML = ""; $("log").innerHTML = ""; $("race").innerHTML = ""; $("pos").textContent = "";
     return;

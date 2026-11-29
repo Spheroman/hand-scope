@@ -1,0 +1,15 @@
+== shaped vs unshaped arm 1 seed 1 at 4000
+plain    vs heuristic_absol: 77.5% [75.6%, 79.3%]
+shaped   vs heuristic_absol: 74.9% [72.9%, 76.7%]
+plain    vs shaped  : 51.1% [48.9%, 53.3%]
+mean vs the other arms: {'plain': '51.1%', 'shaped': '48.9%'}
+== shaped vs unshaped arm 1 seed 1 at 6000
+plain    vs heuristic_absol: 80.2% [78.4%, 81.9%]
+shaped   vs heuristic_absol: 79.3% [77.5%, 81.1%]
+plain    vs shaped  : 54.1% [51.9%, 56.3%]
+mean vs the other arms: {'plain': '54.1%', 'shaped': '45.9%'}
+== shaped vs unshaped arm 1 seed 1 at 8000
+plain    vs heuristic_absol: 83.4% [81.7%, 84.9%]
+shaped   vs heuristic_absol: 81.0% [79.2%, 82.7%]
+plain    vs shaped  : 59.6% [57.4%, 61.7%]
+mean vs the other arms: {'plain': '59.6%', 'shaped': '40.4%'}

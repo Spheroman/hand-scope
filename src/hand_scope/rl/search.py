@@ -45,6 +45,9 @@ from hand_scope.rl.play import SeatView, _pending, search_pending
 
 SEL_MAIN = 0
 SEL_YES_NO, CTX_COIN = 9, 46  # a coin flip, when the search runs with manual coins (option 0: heads)
+# Option areas whose cards differ between guessed worlds (our deck order and prizes are dealt
+# afresh, and the looking zone shows deck cards): a prompt over them is never searched.
+_WORLD_AREAS = (1, 6, 12)  # deck, prize, looking
 MAX_ROLLOUT = 400  # selections per rollout before it is scored as it stands
 # Greedy picks take the first option within this of the best logit. Copies of one card give
 # exactly equal logits; batching and padding move them by ~1e-6, and plain argmax would then
@@ -297,6 +300,10 @@ class SearchAgent:
       top    search only the policy's `top` best options
       gate   keep the policy's move unless the best searched option beats it by more than `gate`
              standard errors of the paired (same-world) difference
+    `prompts`: which decisions are searched. "main" (the default): main-phase choices only.
+    "single": also every single-pick prompt with two or more options whose cards are the same in
+    every world (choose a new Active, switch-ins, gust and damage targets, ...), in either
+    player's turn; its lines run to the start of the agent's next own turn.
     And `reply`: two-ply. At the opponent's first main-phase decision of each line, branch over
     the policy's `reply` best options for them, and score the line by the worst branch for us
     (the opponent is assumed to find its best of those replies in that world).
@@ -306,8 +313,9 @@ class SearchAgent:
                  belief_model: PolicyNet | None = None, deck: list[int] = DECK,
                  device: torch.device | str = "cpu", bucket: bool | None = None,
                  coins: bool = False, top: int | None = None, gate: float | None = None,
-                 native: bool | None = None, reply: int | None = None):
-        self.coins, self.top, self.gate, self.reply = coins, top, gate, reply
+                 native: bool | None = None, reply: int | None = None, prompts: str = "main"):
+        assert prompts in ("main", "single")
+        self.coins, self.top, self.gate, self.reply, self.prompts = coins, top, gate, reply, prompts
         self.coin_rng = random.Random(seed + 7_919)  # separate, so the worlds dealt don't change
         self._seqs: list[list[bool]] = []
         self.coin_flips = self.kept = 0  # coin prompts answered; searches the gate kept the policy's move
@@ -329,6 +337,12 @@ class SearchAgent:
         self.streams = coins and self.native and hasattr(self.search.engine, "HsStreamSet")
         self.searched = self.decisions = self.failed = 0
         self.rollout_steps = 0
+        # What the latest `act` did, for analysis (scripts/play.py saves it); never read here.
+        # {"outcome": "policy" | "single_candidate" | "failed" | "no_worlds" | "searched"} and,
+        # when searched: "opts" (the candidate options, the policy's move first when ranked),
+        # "scores" ([worlds, options] rollout scores), "picked" (the column played) and "kept"
+        # (the gate kept the policy's move over a better-scoring option).
+        self.last_decision: dict | None = None
 
     def _root_belief(self, obs, frame):
         """The belief input at this decision (for the guesser in mode "belief" and for models that take one)."""
@@ -359,7 +373,22 @@ class SearchAgent:
 
     def searchable(self, obs: dict) -> bool:
         s = obs["select"]
-        return s["type"] == SEL_MAIN and len(s["option"]) >= 2 and obs["current"]["turn"] > 0
+        if len(s["option"]) < 2 or obs["current"]["turn"] == 0:
+            return False
+        if s["type"] == SEL_MAIN:
+            return True
+        return (self.prompts == "single" and s["maxCount"] == 1 and s["minCount"] >= 1
+                and not _is_coin(obs) and not any(o.get("area") in _WORLD_AREAS for o in s["option"]))
+
+    @staticmethod
+    def _horizon(obs: dict) -> int:
+        """The `turn` argument of the stop rule (lines stop at the agent's first decision at turn
+        >= turn + 2): two before the agent's next own turn. A main-phase decision is in the
+        agent's own turn T, so that's T; a prompt in the opponent's turn T, T - 1."""
+        cur = obs["current"]
+        t, me = cur["turn"], cur["yourIndex"]
+        owner = cur["firstPlayer"] if t % 2 == 1 else 1 - cur["firstPlayer"]
+        return t if owner == me else t - 1
 
     def option_scores(self, g: Game, opts: list[int] | None = None, k: int | None = None):
         """(options, [worlds, options] scores) at the live decision (already observed), from `k`
@@ -375,7 +404,7 @@ class SearchAgent:
             return None
         if opts is None:
             opts = self.candidates(obs)
-        me, turn = obs["current"]["yourIndex"], obs["current"]["turn"]
+        me, turn = obs["current"]["yourIndex"], self._horizon(obs)
         return opts, self._scores(g, worlds, opts, me, turn)
 
     def candidates(self, obs: dict) -> list[int]:
@@ -391,6 +420,7 @@ class SearchAgent:
         obs = g.obs
         self.observe(obs)
         self.decisions += 1
+        self.last_decision = {"outcome": "policy"}
         if not self.searchable(obs):
             if self.net.m.cfg.belief == "oracle":  # its input is the true facts, also unsearched
                 self.net.vec = B.labels(g.current_frame(), obs["current"]["yourIndex"]).astype(np.float32)
@@ -398,18 +428,25 @@ class SearchAgent:
                 self._root_belief(obs, None)
             return self.net.choose(obs)
         if self.top is not None and len(self.candidates(obs)) < 2:
+            self.last_decision = {"outcome": "single_candidate"}
             return [self.candidates(obs)[0]]
         try:
             out = self.option_scores(g)
         except Exception:  # a guessed world the engine rejects: fall back to the policy
             self.search.clear()
             self.failed += 1
+            self.last_decision = {"outcome": "failed"}
             return self.net.choose(obs)
         if out is None:
+            self.last_decision = {"outcome": "no_worlds"}
             return self.net.choose(obs)
         opts, scores = out
         self.searched += 1
-        return [opts[self._pick(scores)]]
+        kept = self.kept
+        col = self._pick(scores)
+        self.last_decision = {"outcome": "searched", "opts": list(opts), "scores": np.asarray(scores).tolist(),
+                              "picked": col, "kept": self.kept > kept}
+        return [opts[col]]
 
     def _ranked(self, obs: dict, opts: list[int]) -> list[int]:
         """The options, best first by the policy's logits at the real decision."""

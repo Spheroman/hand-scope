@@ -1,0 +1,18 @@
+== arm1-ptr-s0, 19 slices of 500 games
+  vs heuristic setup_ex       n=  510  policy move 90.2%  alternative 89.8%  diff +0.4 +-0.9 points  outcome differs 1%
+  vs heuristic early_ex       n= 1694  policy move 89.8%  alternative 88.6%  diff +1.2 +-1.5 points  outcome differs 10%
+  vs heuristic promote_budew  n=  196  policy move 93.9%  alternative 94.9%  diff -1.0 +-3.7 points  outcome differs 7%
+  vs heuristic damage_target  n= 4069  policy move 91.7%  alternative 91.4%  diff +0.4 +-0.6 points  outcome differs 4%
+  vs self      setup_ex       n=  886  policy move 50.0%  alternative 49.5%  diff +0.5 +-1.2 points  outcome differs 3%
+  vs self      early_ex       n= 2617  policy move 49.6%  alternative 47.5%  diff +2.0 +-1.9 points  outcome differs 25%
+  vs self      promote_budew  n= 1016  policy move 52.1%  alternative 51.0%  diff +1.1 +-2.5 points  outcome differs 17%
+  vs self      damage_target  n= 4273  policy move 59.3%  alternative 57.9%  diff +1.4 +-1.1 points  outcome differs 14%
+== arm1-ptr-s1, 21 slices of 500 games
+  vs heuristic setup_ex       n=  560  policy move 86.4%  alternative 85.9%  diff +0.5 +-0.8 points  outcome differs 1%
+  vs heuristic early_ex       n= 1821  policy move 88.7%  alternative 85.9%  diff +2.9 +-1.7 points  outcome differs 14%
+  vs heuristic promote_budew  n=   98  policy move 100.0%  alternative 99.0%  diff +1.0 +-2.0 points  outcome differs 1%
+  vs heuristic damage_target  n= 4565  policy move 90.8%  alternative 90.9%  diff -0.1 +-0.6 points  outcome differs 4%
+  vs self      setup_ex       n=  959  policy move 52.7%  alternative 52.6%  diff +0.1 +-1.3 points  outcome differs 4%
+  vs self      early_ex       n= 2862  policy move 48.8%  alternative 49.5%  diff -0.7 +-2.0 points  outcome differs 29%
+  vs self      promote_budew  n=  771  policy move 65.9%  alternative 65.2%  diff +0.6 +-1.9 points  outcome differs 7%
+  vs self      damage_target  n= 4738  policy move 62.3%  alternative 62.1%  diff +0.3 +-1.0 points  outcome differs 12%

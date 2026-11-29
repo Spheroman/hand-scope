@@ -1,0 +1,7 @@
+== seed 0 matrix at 14000 (arms 1, 3, 5)
+arm1     vs arm3    : 45.1% [43.0%, 47.3%]
+arm1     vs arm5    : 43.9% [41.7%, 46.1%]
+arm3     vs arm5    : 47.2% [45.0%, 49.4%]
+mean vs the other arms: {'arm1': '44.5%', 'arm3': '51.0%', 'arm5': '54.4%'}
+== seed 0 arm 5 at 14000 vs arm 1 at 14000, fed arm 3's belief net at 14000
+belief    probed side wins  54.4%  [52.3%, 56.6%]  n=2000  greedy move changed in 4.34% of 151490 choices

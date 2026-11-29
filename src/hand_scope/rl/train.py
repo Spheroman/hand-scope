@@ -73,6 +73,10 @@ class TrainConfig:
     overlap: bool = True  # collect the next rollout during the update (policy lag of one update)
     pfsp_power: float = 2.0
     pool_ema: float = 0.02  # per-game step size of the pool win-rate estimates
+    # Potential-based prize shaping: each step's reward gets c * (gamma * Phi(next) - Phi(now)), with
+    # Phi = (opponent's prizes left - own prizes left) / 6 and Phi = 0 after the game. It rewards
+    # taking prizes and penalizes giving them up as they happen, without changing the optimal policy.
+    prize_shaping: float = 0.0
     device: str = "auto"
     model: M.ModelConfig = field(default_factory=M.ModelConfig)
     ppo: PPOConfig = field(default_factory=PPOConfig)
@@ -162,6 +166,9 @@ class Trainer:
         data = {"obs": Flat.concat([p["obs"] for p in parts])}
         for k in ("actions", "logps", "values", "rewards", "dones"):
             data[k] = np.concatenate([p[k] for p in parts])
+        for k in ("phi", "phi_next"):  # prize potentials (prize shaping)
+            if all(k in p for p in parts):
+                data[k] = np.concatenate([p[k] for p in parts])
         for k in ("belief", "belief_prior", "belief_prior_hist"):
             data[k] = np.concatenate([p[k] for p in parts]) if all(p.get(k) is not None for p in parts) else None
         return data, [o for r in results for o in r["outcomes"]]
@@ -211,7 +218,10 @@ class Trainer:
         if cfg.overlap and self.iteration + 1 < cfg.iterations:
             self._submit_rollout()  # played with the pre-update weights
 
-        adv, ret = gae(data["rewards"], data["values"], data["dones"], cfg.ppo.gamma, cfg.ppo.lam)
+        rewards = data["rewards"]
+        if cfg.prize_shaping and "phi" in data:
+            rewards = rewards + cfg.prize_shaping * (cfg.ppo.gamma * data["phi_next"] - data["phi"])
+        adv, ret = gae(rewards, data["values"], data["dones"], cfg.ppo.gamma, cfg.ppo.lam)
         stats = update(self.model, self.opt, data["obs"], data["actions"], data["logps"], adv, ret,
                        cfg.ppo, self.device, self.rng, belief=data["belief"])
         if data["belief"] is not None:

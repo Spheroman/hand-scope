@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hand-scope play</title>
+<style>
+  :root {
+    --chrome: #e6ebee;
+    --chrome-line: #cfd7dc;
+    --ink: #1e2a33;
+    --ink-soft: #5a6a76;
+    --mat: #1d4744;
+    --mat-deep: #163a37;
+    --mat-line: #2c5c58;
+    --card: #f5f7f4;
+    --you: #d08c1a;
+    --bot: #5b7c99;
+    --hp-ok: #3f9a5b;
+    --hp-mid: #d6a12a;
+    --hp-low: #c8452f;
+    --e-R: #d9533b;
+    --e-P: #7e57c9;
+    --e-D: #46424f;
+    --e-C: #9aa3a8;
+    --e-F: #b0703a;
+    --e-G: #4f9a4a;
+    --e-W: #3f86c8;
+    --e-L: #d8b62c;
+    --e-M: #7d8a96;
+    --focus: #f2c14e;
+    font-family: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--chrome); }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .app { display: grid; height: 100vh; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "head head" "mat side"; }
+
+  .head { grid-area: head; display: flex; align-items: center; gap: 12px; padding: 10px 16px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--chrome-line); }
+  .head h1 { font-size: 16px; font-weight: 600; margin: 0 8px 0 0; }
+  .head label { font-size: 13px; color: var(--ink-soft); display: flex; align-items: center; gap: 6px; }
+  .head select, .head input { font-size: 13px; padding: 4px 6px; border: 1px solid var(--chrome-line); border-radius: 4px; background: #fff; }
+  .head input { width: 90px; }
+  .btn { border: 0; border-radius: 5px; padding: 6px 14px; font-size: 14px; font-weight: 600; cursor: pointer;
+    background: var(--ink); color: #fff; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .head .meta { margin-left: auto; font-size: 12px; color: var(--ink-soft); }
+
+  /* playmat */
+  .mat { grid-area: mat; margin: 12px; background: var(--mat); border-radius: 10px; color: #e8efed;
+    display: grid; grid-template-rows: 1fr auto 1fr; overflow: auto; min-height: 0; position: relative; }
+  .side { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 10px; padding: 12px 14px; }
+  .side.top { align-content: end; } .side.bottom { align-content: start; }
+  .side-meta { font-size: 12px; line-height: 1.55; color: #b9cdc9; }
+  .side-meta .who { font-weight: 600; font-size: 13px; color: #fff; word-break: break-word; }
+  .side-meta .count { color: #fff; }
+  .status { color: #ffcf8a; }
+  .prizes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; margin-top: 8px; }
+  .prize { height: 24px; border-radius: 3px; border: 1px solid var(--mat-line); font-size: 10px; line-height: 1.15;
+    padding: 2px 4px; overflow: hidden; color: #cfe0dc; background: repeating-linear-gradient(135deg, #24524e 0 4px, #1f4946 4px 8px); }
+  .prize.shown { background: var(--mat-deep); }
+  .prize.gone { background: none; border-style: dashed; opacity: .45; }
+  .zones { display: grid; gap: 8px; min-width: 0; }
+  .side.top .zones { grid-template-areas: "hand" "bench" "active"; }
+  .side.bottom .zones { grid-template-areas: "active" "bench" "hand"; }
+  .row { display: flex; gap: 8px; align-items: flex-end; min-width: 0; }
+  .active-row { grid-area: active; justify-content: center; }
+  .bench-row { grid-area: bench; justify-content: center; flex-wrap: wrap; }
+  .hand-row { grid-area: hand; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  .handcard { font-size: 12px; background: var(--mat-deep); border: 1px solid var(--mat-line); border-radius: 3px; padding: 3px 7px; color: #e6efec; }
+  .handcard.hidden { color: transparent; width: 22px; padding: 3px 0; background: repeating-linear-gradient(135deg, #24524e 0 4px, #1f4946 4px 8px); }
+  .mon { position: relative; background: var(--card); color: var(--ink); border-radius: 6px; padding: 6px 7px 7px; width: 122px;
+    box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+  .mon.active { width: 172px; padding: 8px 9px 9px; }
+  .mon .nm { font-size: 12px; font-weight: 600; line-height: 1.2; min-height: 15px; }
+  .mon.active .nm { font-size: 15px; }
+  .mon .stage { font-size: 10px; color: var(--ink-soft); font-weight: 500; }
+  .hpbar { height: 5px; background: #dde3e0; border-radius: 3px; margin: 5px 0 3px; overflow: hidden; }
+  .hpbar i { display: block; height: 100%; border-radius: 3px; }
+  .hp { font-size: 11px; color: var(--ink-soft); }
+  .pips { display: flex; gap: 3px; margin-top: 4px; min-height: 14px; }
+  .pip { width: 14px; height: 14px; border-radius: 50%; font-size: 8px; font-weight: 700; color: #fff; display: grid; place-items: center; }
+  .tool { font-size: 10px; color: var(--ink-soft); margin-top: 3px; }
+  .mon.new::after { content: "new"; position: absolute; bottom: 5px; right: 7px; font-size: 9px; color: var(--ink-soft); }
+  .slot-empty { width: 172px; height: 74px; border: 1px dashed var(--mat-line); border-radius: 6px; }
+  .band { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 16px;
+    background: var(--mat-deep); font-size: 13px; color: #d6e4e1; flex-wrap: wrap; }
+  .band .turn { font-weight: 600; color: #fff; }
+  .band .flags span { margin-left: 10px; opacity: .45; } .band .flags span.on { opacity: 1; }
+  .looking { font-size: 12px; color: #fff; }
+  .mon.target { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .mon .slot { position: absolute; top: -9px; left: 6px; font-size: 10px; background: var(--mat-deep); color: #cfe0dc;
+    border-radius: 3px; padding: 0 4px; line-height: 14px; }
+  .can { cursor: pointer; }
+  .mon.can { box-shadow: 0 0 0 2px var(--focus); }
+  .mon.can:hover { box-shadow: 0 0 0 3px #fff; }
+  .handcard.can { border-color: var(--focus); color: #fff; }
+  .handcard.can:hover { background: #24524e; }
+  .handcard.armed, .handcard.chosen { background: var(--focus); color: var(--ink); border-color: var(--focus); }
+  .menu { position: absolute; z-index: 6; background: #fff; color: var(--ink); border-radius: 6px; padding: 5px; min-width: 200px; max-width: 320px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.35); display: grid; gap: 3px; }
+  .menu button { text-align: left; background: none; border: 0; border-radius: 4px; padding: 6px 8px; font-size: 13px; cursor: pointer; }
+  .menu button:hover, .menu button:focus-visible { background: #f3dfb8; }
+  .hint { font-size: 12px; color: var(--ink-soft); margin: -4px 0 10px; }
+  .hint.armed { color: var(--ink); background: #f3dfb8; padding: 6px 8px; border-radius: 4px; margin: 0 0 10px; display: flex; justify-content: space-between; gap: 8px; }
+  .hint.armed button { background: none; border: 0; text-decoration: underline; cursor: pointer; font-size: 12px; }
+  .linkish { background: none; border: 0; padding: 0; color: #fff; text-decoration: underline dotted; cursor: pointer; font-size: 12px; }
+  .pile { position: absolute; z-index: 5; background: #fff; color: var(--ink); border-radius: 6px; padding: 10px 12px 12px; min-width: 220px;
+    max-width: 320px; max-height: 60vh; overflow-y: auto; box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 13px; }
+  .pile h4 { margin: 0 0 6px; font-size: 13px; display: flex; justify-content: space-between; gap: 10px; }
+  .pile h4 button { background: none; border: 0; cursor: pointer; font-size: 14px; color: var(--ink-soft); }
+  .pile .c { padding: 2px 0; display: flex; justify-content: space-between; gap: 10px; }
+  .pile .c b { color: var(--ink-soft); font-weight: 600; }
+  .playing { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--chrome-line); }
+  .empty-mat { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 15px; color: #cfe0dc; padding: 20px; }
+
+  /* side panel */
+  .side-panel { grid-area: side; border-left: 1px solid var(--chrome-line); display: flex; flex-direction: column; min-height: 0; }
+  .ask { padding: 14px 16px; border-bottom: 1px solid var(--chrome-line); max-height: 60%; overflow-y: auto; }
+  .ask .src { font-size: 12px; color: var(--ink-soft); }
+  .ask .prompt { font-size: 16px; font-weight: 600; margin: 2px 0 4px; }
+  .ask .rule { font-size: 12px; color: var(--ink-soft); margin-bottom: 10px; }
+  .opts { display: grid; gap: 5px; }
+  .opt { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: #fff; border: 1px solid var(--chrome-line);
+    border-left: 3px solid var(--you); border-radius: 3px; padding: 7px 10px; font-size: 14px; cursor: pointer; }
+  .opt:hover { background: #fbf6ec; }
+  .opt[aria-pressed="true"] { background: #f3dfb8; border-color: var(--you); }
+  .opt .k { font-size: 11px; color: var(--ink-soft); min-width: 12px; }
+  .opt.end { border-left-color: var(--ink-soft); }
+  .confirm { margin-top: 10px; width: 100%; }
+  .err { color: var(--hp-low); font-size: 13px; margin-top: 8px; }
+  .result { font-size: 22px; font-weight: 700; margin: 2px 0 6px; }
+  .result.win { color: var(--you); } .result.loss { color: var(--bot); }
+  .waiting { font-size: 14px; color: var(--ink-soft); }
+  .log { flex: 1; overflow-y: auto; padding: 10px 16px 16px; font-size: 13px; line-height: 1.45; }
+  .log h3 { font-size: 12px; font-weight: 600; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 6px; }
+  .log .ev { padding: 1px 0 1px 8px; border-left: 2px solid var(--bot); margin: 1px 0; }
+  .log .ev.mine { border-left-color: var(--you); }
+  .log .ev .n { color: var(--ink-soft); font-size: 11px; }
+  .log .ev { position: relative; }
+  .log .ev .fl { position: absolute; right: 0; top: 0; background: none; border: 0; cursor: pointer; font-size: 12px; color: var(--ink-soft);
+    opacity: 0; padding: 0 2px; }
+  .log .ev:hover .fl, .log .ev .fl:focus-visible { opacity: 1; }
+  .log .ev.flagged { background: #fbecd0; }
+  .log .ev .fl.on { opacity: 1; color: var(--hp-low); }
+  .log .note { font-size: 12px; color: var(--hp-low); padding: 0 0 2px 10px; }
+  .flagbar { padding: 8px 16px; border-bottom: 1px solid var(--chrome-line); font-size: 13px; }
+  .flagbar .row2 { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .flagbar .count { color: var(--ink-soft); font-size: 12px; }
+  .flagbar form { display: grid; gap: 6px; }
+  .flagbar select, .flagbar textarea { font-size: 13px; width: 100%; border: 1px solid var(--chrome-line); border-radius: 4px; padding: 4px 6px; background: #fff; }
+  .flagbar textarea { resize: vertical; min-height: 52px; font-family: inherit; }
+  .flagbar .btns { display: flex; gap: 6px; justify-content: flex-end; }
+  .flagbar .btn { font-size: 13px; padding: 4px 10px; }
+  .log .tsep { font-size: 11px; color: var(--ink-soft); margin: 8px 0 2px; }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; grid-template-areas: "head" "side" "mat"; height: auto; }
+    .side-panel { border-left: 0; } .ask { max-height: none; } .log { max-height: 240px; }
+    .side { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="head">
+    <h1>Play the bot</h1>
+    <label>Bot <select id="bot"></select></label>
+    <label>Your seat <select id="seat">
+      <option value="">random</option><option value="0">seat 0</option><option value="1">seat 1</option>
+    </select></label>
+    <label>Seed <input id="seed" placeholder="random" inputmode="numeric"></label>
+    <button class="btn" id="new">New game</button>
+    <button class="btn ghost" id="undo" disabled title="Back to your previous decision (U)">Undo</button>
+    <label>Bot speed <select id="speed">
+      <option value="1400">slow</option><option value="750" selected>normal</option><option value="300">fast</option><option value="0">instant</option>
+    </select></label>
+    <span class="meta" id="meta"></span>
+  </header>
+  <main class="mat" id="mat"><div class="empty-mat">Choose a bot and press <b>New game</b>.</div></main>
+  <aside class="side-panel">
+    <section class="ask" id="ask"><div class="waiting">No game yet.</div></section>
+    <section class="flagbar" id="flagbar" hidden></section>
+    <section class="log" id="log"></section>
+  </aside>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// game: the latest server state. view: what is drawn right now (a step of the bot's turn while playing back).
+let game = null, view = null, picked = [], busy = false, error = "", playing = null, pile = null;
+// armed: the hand card picked first, waiting for the Pokémon to attach it to / evolve.
+let armed = null;
+// flagging: the decision the flag form is open on (null: closed)
+let flagging = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function hpColor(m) { const f = m.hp / m.max; return f > .5 ? "var(--hp-ok)" : f > .25 ? "var(--hp-mid)" : "var(--hp-low)"; }
+function mon(m, who, zone, i) {
+  if (!m) return zone === "active" ? '<div class="slot-empty"></div>' : "";
+  const stage = m.stage ? `<span class="stage"> · stage ${m.stage}</span>` : "";
+  const pips = m.energy.map((e) => `<span class="pip" style="background:var(--e-${e})">${e}</span>`).join("");
+  const tools = m.tools.length ? `<div class="tool">${m.tools.map(esc).join(", ")}</div>` : "";
+  const slot = zone === "bench" ? `<span class="slot">Bench ${i + 1}</span>` : "";
+  return `<div class="mon${zone === "active" ? " active" : ""}${m.new ? " new" : ""}" data-t="${who}-${zone}-${i}">${slot}
+    <div class="nm">${esc(m.name)}${stage}</div>
+    <div class="hpbar"><i style="width:${Math.max(0, 100 * m.hp / m.max)}%;background:${hpColor(m)}"></i></div>
+    <div class="hp">${m.hp} / ${m.max} HP</div><div class="pips">${pips}</div>${tools}</div>`;
+}
+function side(p, who, label, reveal) {
+  const top = who === "bot";
+  const prizes = [];
+  for (let i = 0; i < 6; i++) {
+    const c = p.prizes[i];
+    if (i >= p.prizes.length) prizes.push('<div class="prize gone"></div>');
+    else prizes.push(c && reveal ? `<div class="prize shown">${esc(c)}</div>` : '<div class="prize"></div>');
+  }
+  const hand = p.hand ? p.hand.map((c, i) => `<span class="handcard"${who === "you" ? ` data-h="${i}"` : ""}>${esc(c)}</span>`).join("")
+    : Array.from({length: p.hand_count}, () => '<span class="handcard hidden">·</span>').join("");
+  const status = p.status.length ? `<div class="status">${p.status.join(", ")}</div>` : "";
+  return `<div class="side ${top ? "top" : "bottom"}">
+    <div class="side-meta"><div class="who"><span style="color:var(--${who})">●</span> ${esc(label)}</div>
+      <div>Hand <span class="count">${p.hand_count}</span> · Deck <span class="count">${p.deck}</span></div>
+      <div><button class="linkish" data-pile="${who}">Discard ${p.discard.length}</button> · Prizes left <span class="count">${p.prizes.length}</span></div>
+      ${status}<div class="prizes">${prizes.join("")}</div></div>
+    <div class="zones">
+      <div class="row active-row">${mon((p.active || [])[0], who, "active", 0)}</div>
+      <div class="row bench-row">${(p.bench || []).map((m, i) => mon(m, who, "bench", i)).join("")}</div>
+      <div class="row hand-row">${hand}</div>
+    </div></div>`;
+}
+
+function grouped(cards) {
+  const n = new Map();
+  for (const c of cards) n.set(c, (n.get(c) || 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+function renderPile() {
+  document.querySelectorAll(".pile").forEach((el) => el.remove());
+  if (!pile || !view) return;
+  const cards = view.board[pile].discard;
+  const btn = document.querySelector(`[data-pile="${pile}"]`);
+  const el = document.createElement("div");
+  el.className = "pile";
+  el.innerHTML = `<h4><span>${pile === "you" ? "Your" : "Bot's"} discard pile (${cards.length})</span><button aria-label="Close">✕</button></h4>` +
+    (cards.length ? grouped(cards).map(([c, k]) => `<div class="c"><span>${esc(c)}</span><b>${k > 1 ? "×" + k : ""}</b></div>`).join("") : '<div class="c">Empty</div>');
+  $("mat").appendChild(el);
+  const mat = $("mat").getBoundingClientRect(), r = btn.getBoundingClientRect();
+  el.style.left = `${r.left - mat.left + $("mat").scrollLeft}px`;
+  el.style.top = pile === "bot" ? `${r.bottom - mat.top + $("mat").scrollTop + 4}px` : "";
+  if (pile === "you") el.style.top = `${Math.max(4, r.top - mat.top + $("mat").scrollTop - el.offsetHeight - 4)}px`;
+  el.querySelector("button").onclick = () => { pile = null; renderPile(); };
+}
+
+function renderMat() {
+  if (!view) return;
+  const b = view.board, s = view.state || {}, done = view.done;
+  const flag = (k, label) => `<span class="${s[k] ? "on" : ""}">${label}</span>`;
+  const stadium = b.stadium ? `Stadium: ${esc(b.stadium.name)} (${b.stadium_mine ? "yours" : "bot's"})` : "No Stadium";
+  const looking = b.looking && b.looking.length ? `<span class="looking">Looking at: ${b.looking.map(esc).join(", ")}</span>` : "";
+  const flags = view.prompt ? `<span class="flags">${flag("supporterPlayed", "Supporter")}${flag("energyAttached", "Energy")}${flag("retreated", "Retreat")}</span>` : "";
+  $("mat").innerHTML = side(b.bot, "bot", game.bot_label, done) +
+    `<div class="band"><span class="turn">Turn ${view.turn}</span><span>${stadium}</span>${looking}${flags}</div>` +
+    side(b.you, "you", "You", done);
+  $("mat").querySelectorAll("[data-pile]").forEach((el) => el.onclick = (e) => {
+    e.stopPropagation(); pile = pile === el.dataset.pile ? null : el.dataset.pile; renderPile();
+  });
+  renderPile();
+}
+
+function highlight(t) {
+  markClickable();
+  if (t) document.querySelector(`[data-t="${t.side}-${t.zone}-${t.index}"]`)?.classList.add("target");
+}
+
+function renderAsk() {
+  const ask = $("ask");
+  $("undo").disabled = !game || !game.can_undo || busy || !!playing;
+  if (!game) { ask.innerHTML = '<div class="waiting">No game yet.</div>'; return; }
+  if (playing) {
+    ask.innerHTML = `<div class="playing"><div><div class="src">${playing.actor === "bot" ? "Bot's move" : "Your move"} ${playing.i} of ${playing.n}</div>
+      <div class="prompt">${playing.actor === "bot" ? "The bot is playing…" : "Resolving your move…"}</div></div>
+      <button class="btn ghost" id="skip" title="Space">Skip</button></div>`;
+    $("skip").onclick = () => { if (playing) playing.skip = true; };
+    return;
+  }
+  if (game.done) {
+    const words = {win: "You win", loss: "The bot wins", draw: "Draw"};
+    ask.innerHTML = `<div class="result ${game.result}">${words[game.result]}</div>
+      <div class="rule">The bot's hand and all prizes are now face up. Press New game to play again${game.can_undo ? ", or Undo to take back your last move" : ""}.</div>
+      ${game.saved_to ? `<div class="rule">Saved to ${esc(game.saved_to)}</div>` : ""}`;
+    return;
+  }
+  const p = game.prompt;
+  const single = p.min === 1 && p.max === 1;
+  const rule = single ? "" : p.max === p.min ? `Choose ${p.min}.` : `Choose ${p.min === 0 ? "up to" : `${p.min} to`} ${Math.min(p.max, p.options.length)}.`;
+  const dmg = p.damage_counters ? ` ${p.damage_counters} damage counters left.` : "";
+  const opts = p.options.map((o, i) => `<button class="opt${o.type === "End" ? " end" : ""}" data-i="${i}" aria-pressed="${picked.includes(i)}"
+      ${busy ? "disabled" : ""}><span class="k">${i < 9 ? i + 1 : ""}</span><span>${esc(o.label)}</span></button>`).join("");
+  const ok = picked.length >= p.min && picked.length <= p.max;
+  const clickable = p.options.some((o) => o.hand != null || o.target);
+  const hint = armed !== null
+    ? `<div class="hint armed"><span>Now click the Pokémon for ${esc(game.board.you.hand[armed])}.</span><button id="disarm">cancel</button></div>`
+    : clickable ? '<div class="hint">Click a highlighted card on the board, or choose here.</div>' : "";
+  ask.innerHTML = `${p.source ? `<div class="src">${esc(p.source)}</div>` : ""}<div class="prompt">${esc(p.text)}</div>
+    <div class="rule">${rule}${dmg}</div>${hint}<div class="opts">${opts}</div>
+    ${single ? "" : `<button class="btn confirm" id="confirm" ${ok && !busy ? "" : "disabled"}>Confirm (${picked.length} chosen)</button>`}
+    ${busy ? '<div class="waiting" style="margin-top:8px">Bot is thinking…</div>' : ""}
+    ${error ? `<div class="err">${esc(error)}</div>` : ""}`;
+  ask.querySelectorAll(".opt").forEach((el) => {
+    const o = p.options[+el.dataset.i];
+    el.onclick = () => pick(+el.dataset.i);
+    el.onmouseenter = el.onfocus = () => highlight(o.target);
+    el.onmouseleave = el.onblur = () => highlight(null);
+  });
+  if (!single) $("confirm").onclick = submit;
+  if (armed !== null) $("disarm").onclick = () => { armed = null; renderAsk(); };
+  markClickable();
+}
+
+// -- clicking cards on the board --------------------------------------------
+const tkey = (t) => t ? `${t.side}-${t.zone}-${t.index}` : null;
+const interactive = () => game && !game.done && !playing && !busy && view === game;
+
+function markClickable() {
+  document.querySelectorAll(".can, .armed, .chosen, .mon.target").forEach((el) => el.classList.remove("can", "armed", "chosen", "target"));
+  if (!interactive()) return;
+  const p = game.prompt, mon = (k) => document.querySelector(`[data-t="${k}"]`), hand = (h) => document.querySelector(`[data-h="${h}"]`);
+  p.options.forEach((o, i) => {
+    if (armed !== null) { if (o.hand === armed && o.target) mon(tkey(o.target))?.classList.add("can"); return; }
+    if (o.hand != null) hand(o.hand)?.classList.add("can");
+    if (o.target) mon(tkey(o.target))?.classList.add("can");
+  });
+  if (armed !== null) hand(armed)?.classList.add("armed");
+  for (const i of picked) {
+    const o = p.options[i];
+    if (o.hand != null) hand(o.hand)?.classList.add("chosen");
+    else if (o.target) mon(tkey(o.target))?.classList.add("target");
+  }
+}
+
+function closeMenu() { document.querySelectorAll(".menu").forEach((el) => el.remove()); }
+function menu(anchor, idxs) {
+  closeMenu();
+  const el = document.createElement("div");
+  el.className = "menu";
+  el.innerHTML = idxs.map((i) => `<button data-i="${i}">${esc(game.prompt.options[i].label)}</button>`).join("");
+  $("mat").appendChild(el);
+  const mat = $("mat"), m = mat.getBoundingClientRect(), r = anchor.getBoundingClientRect();
+  const left = Math.min(r.left - m.left, m.width - el.offsetWidth - 8);
+  let top = r.bottom - m.top + 4;
+  if (top + el.offsetHeight > m.height) top = r.top - m.top - el.offsetHeight - 4;
+  el.style.left = `${Math.max(4, left) + mat.scrollLeft}px`;
+  el.style.top = `${Math.max(4, top) + mat.scrollTop}px`;
+  el.querySelectorAll("button").forEach((b) => b.onclick = (e) => { e.stopPropagation(); closeMenu(); armed = null; pick(+b.dataset.i); });
+  el.querySelector("button")?.focus();
+}
+
+function clickHand(h, el) {
+  const p = game.prompt, idxs = p.options.flatMap((o, i) => o.hand === h ? [i] : []);
+  closeMenu();
+  if (!idxs.length) { armed = null; renderAsk(); return; }
+  if (armed === h) { armed = null; renderAsk(); return; }
+  if (idxs.length === 1) { armed = null; pick(idxs[0]); return; }
+  if (idxs.every((i) => p.options[i].target)) { armed = h; renderAsk(); return; }  // then click the Pokémon
+  menu(el, idxs);
+}
+
+function clickMon(key, el) {
+  const p = game.prompt;
+  closeMenu();
+  const idxs = p.options.flatMap((o, i) => tkey(o.target) === key && (armed === null || o.hand === armed) ? [i] : []);
+  if (!idxs.length) { if (armed !== null) { armed = null; renderAsk(); } return; }
+  armed = null;
+  if (idxs.length === 1) pick(idxs[0]); else menu(el, idxs);
+}
+
+$("mat").addEventListener("click", (e) => {
+  if (!interactive() || e.target.closest(".menu, .pile, [data-pile]")) return;
+  const h = e.target.closest("[data-h]"), m = e.target.closest("[data-t]");
+  if (h) { e.stopPropagation(); clickHand(+h.dataset.h, h); }
+  else if (m) { e.stopPropagation(); clickMon(m.dataset.t, m); }
+});
+
+function renderLog(upTo) {
+  if (!game) { $("log").innerHTML = ""; return; }
+  const entries = game.log.slice(0, upTo ?? game.log.length);
+  const flags = new Map((game.flags || []).map((f) => [f.decision, f]));
+  let html = "<h3>Game log</h3>", turn = null, prevDecision = undefined;
+  entries.forEach((e, i) => {
+    if (e.turn !== turn) { turn = e.turn; html += `<div class="tsep">${turn === 0 ? "Setup" : `Turn ${turn}`}</div>`; }
+    const f = e.decision != null ? flags.get(e.decision) : null;
+    // the flag button sits on the first line of each move's events
+    const first = e.decision != null && e.decision !== prevDecision;
+    const btn = first ? `<button class="fl${f ? " on" : ""}" data-flag="${e.decision}" title="${f ? "Edit flag" : "Flag this move as bad"}">⚑</button>` : "";
+    html += `<div class="ev${e.mine ? " mine" : ""}${f ? " flagged" : ""}">${esc(e.text)}${e.count ? ` <span class="n">×${e.count}</span>` : ""}${btn}</div>`;
+    const lastOfMove = f && entries[i + 1]?.decision !== e.decision;
+    if (lastOfMove && f.note) html += `<div class="note">⚑ ${esc(f.note)}</div>`;
+    prevDecision = e.decision;
+  });
+  const el = $("log"), keep = flagging !== null ? el.scrollTop : null;
+  el.innerHTML = html;
+  el.scrollTop = keep ?? el.scrollHeight;
+  el.querySelectorAll("[data-flag]").forEach((b) => b.onclick = () => openFlag(+b.dataset.flag));
+}
+
+// -- flagging moves ----------------------------------------------------------
+function lastBotMove() { return [...(game?.moves || [])].reverse().find((m) => m.actor === "bot"); }
+function moveText(m) { return `${m.actor === "bot" ? "Bot" : "You"}, turn ${m.turn}: ${m.move}`; }
+function openFlag(decision) {
+  if (playing || !game) return;
+  flagging = decision ?? lastBotMove()?.decision ?? null;
+  renderFlag();
+  $("flagnote")?.focus();
+}
+function renderFlag() {
+  const bar = $("flagbar");
+  if (!game || playing) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const flags = new Map((game.flags || []).map((f) => [f.decision, f]));
+  if (flagging === null) {
+    const last = lastBotMove();
+    bar.innerHTML = `<div class="row2"><button class="btn ghost" id="flagopen" ${last ? "" : "disabled"} title="F">⚑ Flag the bot's last move</button>
+      <span class="count">${flags.size ? `${flags.size} flagged` : "Mark bad moves to save them for analysis"}</span></div>`;
+    $("flagopen").onclick = () => openFlag();
+    return;
+  }
+  const moves = [...game.moves].reverse();
+  const f = flags.get(flagging);
+  bar.innerHTML = `<form id="flagform">
+    <select id="flagmove">${moves.map((m) => `<option value="${m.decision}" ${m.decision === flagging ? "selected" : ""}>${flags.has(m.decision) ? "⚑ " : ""}${esc(moveText(m))}</option>`).join("")}</select>
+    <textarea id="flagnote" placeholder="What's wrong with it? (optional) e.g. should have Boss'd the Drakloak">${esc(f?.note || "")}</textarea>
+    <div class="btns">${f ? '<button type="button" class="btn ghost" id="flagremove">Remove flag</button>' : ""}
+      <button type="button" class="btn ghost" id="flagcancel">Cancel</button><button class="btn" type="submit">${f ? "Update flag" : "Flag as bad"}</button></div></form>`;
+  $("flagmove").onchange = () => { flagging = +$("flagmove").value; const n = $("flagnote").value; renderFlag(); if (!flags.has(flagging)) $("flagnote").value = n; };
+  $("flagcancel").onclick = () => { flagging = null; renderFlag(); };
+  if (f) $("flagremove").onclick = () => sendFlag({decision: flagging, remove: true});
+  $("flagform").onsubmit = (e) => { e.preventDefault(); sendFlag({decision: flagging, note: $("flagnote").value}); };
+  $("flagnote").onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("flagform").requestSubmit(); if (e.key === "Escape") $("flagcancel").click(); };
+}
+async function sendFlag(body) {
+  try {
+    const next = await api("/api/flag", body);
+    // keep the board as it is (a flag changes nothing in the game)
+    game.flags = next.flags; game.saved_to = next.saved_to;
+    flagging = null; renderFlag(); renderLog(); renderAsk();
+  } catch (e) { error = e.message; renderAsk(); }
+}
+
+function render(upTo) {
+  renderMat(); renderAsk(); renderLog(upTo); renderFlag();
+  $("meta").textContent = game ? `vs ${game.bot_label} · you are seat ${game.you}${game.first ? ` · ${game.first === "you" ? "you" : "bot"} went first` : ""}${game.seed != null ? ` · seed ${game.seed}` : ""}` : "";
+}
+
+// Show the moves since the last decision one at a time, then the new state.
+async function show(next) {
+  game = next; armed = null; closeMenu();
+  const steps = next.steps || [];
+  const speed = +$("speed").value;
+  if (speed > 0 && steps.length) {
+    playing = {skip: false, i: 0, n: steps.length, actor: "bot"};
+    let prevEnd = -1;
+    for (const [k, st] of steps.entries()) {
+      if (playing.skip) break;
+      playing.i = k + 1; playing.actor = st.actor;
+      view = {board: st.board, turn: st.turn, done: false, prompt: null};
+      render(st.log_end);
+      // linger only on moves that did something visible
+      if (st.log_end !== prevEnd) {
+        const until = Date.now() + (st.actor === "bot" ? speed : Math.min(speed, 300));
+        while (Date.now() < until && !playing.skip) await sleep(30);
+      }
+      prevEnd = st.log_end;
+    }
+    playing = null;
+  }
+  view = game;
+  render();
+}
+
+function pick(i) {
+  if (busy || playing || !game || game.done) return;
+  const p = game.prompt;
+  if (p.min === 1 && p.max === 1) { picked = [i]; submit(); return; }
+  picked = picked.includes(i) ? picked.filter((x) => x !== i) : picked.length < p.max ? [...picked, i] : picked;
+  renderAsk();
+}
+
+async function act(path, body) {
+  if (busy || playing) return;
+  busy = true; error = ""; renderAsk();
+  let next = null;
+  try { next = await api(path, body); picked = []; }
+  catch (e) { error = e.message; }
+  busy = false;
+  if (next) await show(next); else render();
+}
+const submit = () => act("/api/choose", {picks: picked});
+$("undo").onclick = async () => { pile = null; await act("/api/undo", {}); };
+
+$("new").onclick = async () => {
+  if (busy) return;
+  if (playing) playing.skip = true;
+  busy = true; error = ""; $("new").disabled = true; pile = null; flagging = null;
+  $("ask").innerHTML = '<div class="waiting">Starting…</div>';
+  let next = null;
+  try { next = await api("/api/new", {bot: $("bot").value, seat: $("seat").value, seed: $("seed").value.trim()}); picked = []; }
+  catch (e) { error = e.message; $("ask").innerHTML = `<div class="err">${esc(error)}</div>`; }
+  busy = false; $("new").disabled = false;
+  if (next) await show(next);
+};
+
+document.addEventListener("click", (e) => {
+  if (pile && !e.target.closest(".pile")) { pile = null; renderPile(); }
+  if (!e.target.closest(".menu")) closeMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea")) return;
+  if ((e.key === "f" || e.key === "F") && game && !playing) { openFlag(); e.preventDefault(); return; }
+  if (playing && (e.key === " " || e.key === "Escape")) { playing.skip = true; e.preventDefault(); return; }
+  if (e.key === "Escape" && (pile || armed !== null || document.querySelector(".menu"))) {
+    pile = null; renderPile(); closeMenu(); if (armed !== null) { armed = null; renderAsk(); } return;
+  }
+  if ((e.key === "u" || e.key === "U") && !$("undo").disabled) { $("undo").click(); return; }
+  if (!game || game.done || playing) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 9 && n <= game.prompt.options.length) pick(n - 1);
+  else if (e.key === "Enter" && !(game.prompt.min === 1 && game.prompt.max === 1)) {
+    if (picked.length >= game.prompt.min && picked.length <= game.prompt.max) submit();
+  }
+});
+
+(async () => {
+  const s = await api("/api/state");
+  $("bot").innerHTML = s.bots.map((b) => `<option ${b === s.default_bot ? "selected" : ""}>${esc(b)}</option>`).join("");
+  if (!s.bots.includes(s.default_bot)) $("bot").insertAdjacentHTML("afterbegin", `<option selected>${esc(s.default_bot)}</option>`);
+  try { $("speed").value = localStorage.getItem("hs-speed") || "750"; } catch {}
+  $("speed").onchange = () => { try { localStorage.setItem("hs-speed", $("speed").value); } catch {} };
+  if (s.game) { game = view = s.game; render(); }
+})();
+</script>
+</body>
+</html>
