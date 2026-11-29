@@ -222,6 +222,17 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Across all four seed 1 arms at 10k, only arm 5 is ahead:** mean win rate against the other arms 59.6%, against 44–48% for the rest.
 - **The seed 1 curve is smoother than seed 0's** (no 6000 dip). The 4000–8000 numbers are 53–56%, so the 10k gap is the largest.
 
+## Seed 2 (training, `checks_s2_it*.txt`)
+
+| | 8000 |
+|---|---|
+| arm 5 vs arm 1 | 51.4% (49.2–53.5) |
+| arm 5's reliance: uninformative input (moves changed) | −7.1 (6.1%) |
+| another position's facts | −8.5 (8.0%) |
+| counter | −1.1 (3.6%) |
+
+- **At 8k seed 2's arm 5 relies on the hand as much as seeds 0 and 1 did**, but its head-to-head lead over arm 1 is small (51.4%, within noise; seeds 0 / 1 had 57.0 / 53.5%).
+
 ## Caveats
 
 - **Seeds:** two seeds (0 and 1) for arms 1, 3 and 5; arm 4 has seed 1 only. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).
