@@ -77,6 +77,16 @@ class TrainConfig:
     # Phi = (opponent's prizes left - own prizes left) / 6 and Phi = 0 after the game. It rewards
     # taking prizes and penalizes giving them up as they happen, without changing the optimal policy.
     prize_shaping: float = 0.0
+    # Students (rl/farm.py). `init_from`: start a fresh run from this checkpoint's architecture and
+    # weights, with this config's belief mode and a zeroed belief projection (it starts out playing
+    # exactly as the checkpoint). `init_belief_from`: a "net" student's belief net from this
+    # checkpoint (arm 3). `aux_data`: harvest files; every PPO minibatch also trains the policy
+    # towards the better move at the training split's clear positions, weighted `aux_coef`.
+    init_from: str = ""
+    init_belief_from: str = ""
+    aux_data: list[str] = field(default_factory=list)
+    aux_coef: float = 0.0
+    aux_batch: int = 512
     device: str = "auto"
     model: M.ModelConfig = field(default_factory=M.ModelConfig)
     ppo: PPOConfig = field(default_factory=PPOConfig)
@@ -109,14 +119,24 @@ class Trainer:
         self.seeded = supports_seed()
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(cfg.seed)
-        self.model = M.PolicyNet(cfg.model).to(self.device).eval()
+        latest = self.dir / "latest.pt"
+        fresh = not (resume and latest.exists())
+        if fresh and cfg.init_from:
+            from hand_scope.rl import farm
+            student = farm.init_student(cfg.init_from, cfg.model, cfg.init_belief_from or None)
+            cfg.model = student.cfg  # the source's architecture, this run's belief mode
+            self.model = student.to(self.device).eval()
+            self.log(f"student ({cfg.model.belief}) from {cfg.init_from}"
+                     + (f", belief net from {cfg.init_belief_from}" if cfg.init_belief_from else ""))
+        else:
+            self.model = M.PolicyNet(cfg.model).to(self.device).eval()
         self.opt = torch.optim.Adam(self.model.parameters(), lr=cfg.ppo.lr, eps=1e-5)
         self.iteration = self.steps = self.games = 0
         self.pool: list[dict] = []  # {"path", "iteration", "score": learner win-rate EMA}
         self._ready = None  # a collected rollout waiting for its update
+        self.aux = None  # (Flat, targets): harvested positions for the imitation loss
 
-        latest = self.dir / "latest.pt"
-        if resume and latest.exists():
+        if not fresh:
             ck = torch.load(latest, map_location=self.device, weights_only=False)
             self.model.load_state_dict(ck["model"])
             self.opt.load_state_dict(ck["optimizer"])
@@ -132,6 +152,14 @@ class Trainer:
             self._snapshot()
         if not self.seeded:
             self.log("note: shipped engine, games are unseeded (build the engine and set CABT_LIB to seed them)")
+        if cfg.aux_data and cfg.aux_coef > 0:
+            from hand_scope.rl import farm
+            games = farm.labelled(farm.read_harvest(cfg.aux_data), "train")
+            encs, targets, _ = farm.replay_positions(self.model, games)
+            if not encs:
+                raise ValueError(f"no labelled training positions in {cfg.aux_data}")
+            self.aux = (Flat.stack(encs), targets)
+            self.log(f"imitation: {len(targets)} harvested positions from {len(games)} games, coef {cfg.aux_coef}")
 
     # -- pool --------------------------------------------------------------
 
@@ -223,7 +251,8 @@ class Trainer:
             rewards = rewards + cfg.prize_shaping * (cfg.ppo.gamma * data["phi_next"] - data["phi"])
         adv, ret = gae(rewards, data["values"], data["dones"], cfg.ppo.gamma, cfg.ppo.lam)
         stats = update(self.model, self.opt, data["obs"], data["actions"], data["logps"], adv, ret,
-                       cfg.ppo, self.device, self.rng, belief=data["belief"])
+                       cfg.ppo, self.device, self.rng, belief=data["belief"],
+                       aux=self.aux, aux_coef=cfg.aux_coef, aux_batch=cfg.aux_batch)
         if data["belief"] is not None:
             stats["belief_prior_loss"] = B.bce(data["belief_prior"], data["belief"])
             stats["belief_prior_hist_loss"] = B.bce(data["belief_prior_hist"], data["belief"])
@@ -305,6 +334,7 @@ def format_step(m: dict) -> str:
             + (f"  belief {m['belief_loss']:.4f} (counter {m['belief_prior_loss']:.4f}, "
                f"with history {m['belief_prior_hist_loss']:.4f})"
                if m.get("belief_loss") is not None else "")
+            + (f"  aux {m['aux_loss']:.3f} acc {m['aux_acc']:.2f}" if m.get("aux_loss") is not None else "")
             + (f"  gpu {m['gpu_mem_gib']:.1f}G" if m.get("gpu_mem_gib") is not None else ""))
 
 
