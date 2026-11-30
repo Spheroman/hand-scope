@@ -244,6 +244,29 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Seed 2 at 10k (`checks_s2_it10000.txt`) replicates the 10k oracle edge of seeds 0 and 1** (58.8 / 57.5%): arm 5 beats arm 1 61.4%, and fed the counter or arm 3's belief instead of the oracle it still wins 59.5 / 58.9%. Arm 3 also beats arm 1 (59.9%), though its belief barely matters yet.
 - **Seed 2's three arms at 8k (`checks_s2_it8000_arm3.txt`):** arm 3 beats arm 1 54.6% and loses to arm 5 39.8%. Mean vs the other arms: arm 5 55.8%, arm 3 47.2%, arm 1 47.0%. Arm 3's belief barely matters yet (blanking it costs 1.0 point, misinformation 3.1), as in seeds 0 and 1 before 10k.
 
+## The value head is optimistic (`value_calibration.txt`, `move_values_arm3s1.txt`)
+
+**Move values.** `scripts/analysis/move_values.py` gives each main-phase move's change in the value head's win estimate (seed 1 arm 3 at 20k, 400 self-play games).
+- **Within a turn**, the moves that shift the estimate most move damage or the Active Pokémon:
+  - Energy Switch (6.5 points on average);
+  - Boss's Orders (5.3);
+  - Adrena-Brain (4.8);
+  - Lisia's Appeal (4.7).
+- **Search cards and benching Pokémon** move it 1.5–3 points.
+- **Every move that hands control to the opponent looks costly:** ending the turn averages −11.6 points.
+
+**Why: the value head is optimistic.** `scripts/analysis/value_calibration.py` plays 300 self-play games per checkpoint and compares the value head's estimates with the outcomes.
+
+| seed 1 at 20k | mean estimate | actual | both players' first estimates, added up |
+|---|---|---|---|
+| arm 3 | 56.4% | 48.6% | **129.9%** |
+| arm 1 | 56.1% | 49.9% | **118.8%** |
+
+- **Each player overrates its own chances**, most in the opening (arm 3, turns 1–4: estimate 65.9%, actual 49.7%) and in the 40–80% range (by 8–12 points).
+- **It's calibrated near the ends** (estimates above 80% or below 10%).
+- **The likely cause is training against the opponent pool.** The learner beats the pool about 62% of the time (`wr pool` in the training log), so its value head learns that the player it evaluates for is usually favoured. Two such players add up to about 124%, in line with the measured 119–130%.
+- **For analysis**, compare value changes only between positions where the same player acts, or measure against playouts. Its absolute win estimates are biased upwards.
+
 ## Caveats
 
 - **Seeds:** two seeds (0 and 1) for arms 1, 3 and 5; arm 4 has seed 1 only. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).

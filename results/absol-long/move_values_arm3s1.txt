@@ -1,0 +1,36 @@
+30013 main-phase moves from 400 games
+move                                    times  share  mean change  mean |change|  |change| >= 10
+attack Mega Audino ex                    2132   7.1%       -18.2%          19.6%           72.2%
+play Xerosic's Machinations               381   1.3%       -16.3%          18.3%           72.7%
+end turn                                 6057  20.2%       -11.6%          14.2%           55.1%
+attack Pecharunt ex                        94   0.3%        +3.3%          13.0%           44.7%
+attack Yveltal                            255   0.8%        -8.9%          11.7%           51.0%
+attack Mega Absol ex                     1155   3.8%        -5.1%          10.0%           37.8%
+play Energy Switch                        465   1.5%        +1.2%           6.5%           21.5%
+play Boss's Orders                        705   2.3%        +2.1%           5.3%           13.9%
+ability Munkidori                        2224   7.4%        +0.5%           4.8%           11.8%
+play Lisia's Appeal                       286   1.0%        +1.8%           4.7%           11.9%
+play Jumbo Ice Cream                      133   0.4%        +2.9%           4.4%            9.0%
+play Lillie's Determination              1108   3.7%        +0.5%           3.9%            6.4%
+play Precious Trolley                     677   2.3%        +0.2%           3.7%            4.3%
+play Cyrano                               248   0.8%        -1.1%           3.4%            4.8%
+ability Pecharunt ex                     1501   5.0%        +0.4%           3.4%            4.8%
+retreat                                  2981   9.9%        -0.6%           3.2%            5.0%
+attach Basic {F} Energy                   288   1.0%        +1.1%           3.2%            5.9%
+play Team Rocket's Petrel                1643   5.5%        -0.0%           3.2%            5.5%
+play Night Stretcher                      541   1.8%        -0.9%           3.0%            4.1%
+play Special Red Card                     577   1.9%        +0.1%           2.9%            3.3%
+play Pokégear 3.0                         878   2.9%        -0.1%           2.9%            5.0%
+attach Basic {D} Energy                  1911   6.4%        +0.3%           2.9%            4.6%
+play Pecharunt ex                         199   0.7%        -0.0%           2.6%            3.5%
+play Mega Absol ex                        399   1.3%        +1.6%           2.6%            0.3%
+attach Basic {P} Energy                   424   1.4%        +0.5%           2.5%            4.5%
+play Team Rocket's Watchtower             289   1.0%        -1.2%           2.4%            4.8%
+play Mega Audino ex                       251   0.8%        +0.1%           2.3%            1.2%
+play Latias ex                            139   0.5%        +0.7%           2.2%            0.7%
+play Munkidori                            378   1.3%        -0.4%           2.0%            1.3%
+play Energy Search                        467   1.6%        -0.4%           1.8%            1.3%
+play Team Rocket's Transceiver           1032   3.4%        -1.0%           1.7%            2.0%
+play Yveltal                              146   0.5%        -0.0%           1.5%            1.4%
+
+[exited with code 0]
