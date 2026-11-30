@@ -525,9 +525,9 @@ Both are met.
 - **Arm 4 (counter input, seed 1 at 10k) vs arm 1: 47.1%.** Only the oracle-trained arm 5 learns to use hand information (arm 5 vs arm 4: 64.1%).
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
-### At 20k, the oracle's lead is gone (Absol, `results/absol-long/`)
+### At 20k, the oracle's lead is gone in two of three seeds (Absol, `results/absol-long/`)
 
-- **Arm 1 beats arm 5 at 20k in both seeds:** 58.7% (seed 0) and 54.1% (seed 1). From about 4k to 16k arm 5 had led by 5–9 points.
+- **At 20k arm 1 beats arm 5 in seeds 0 and 1 (58.7%, 54.1%); in seed 2 arm 5 still leads (53.2%).** At 10k arm 5 led in all three seeds (58.8 / 57.5 / 61.4%). Averaged over the seeds, arm 5 is level with arm 1 at 20k.
 - **Arm 1 caught up; arm 5 didn't get worse.**
   - Arm 1 at 20k beats its own 16k checkpoint 61–63%. Arm 5 at 20k beats its 16k checkpoint 55–56%.
   - Arm 5 still relies on the hand as much as before (blanking it costs 5.5–7.9 points).
