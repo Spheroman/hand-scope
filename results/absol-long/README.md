@@ -255,6 +255,14 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Search cards and benching Pokémon** move it 1.5–3 points.
 - **Every move that hands control to the opponent looks costly:** ending the turn averages −11.6 points.
 
+**Each move measured from the mover's side only** (`MOVE_VALUES_SAME_PLAYER=1`, `move_values_same_player_arm3s1.txt`). Each "after" value is read at the mover's own next decision, so the optimism cancels. With that:
+- The turn-handover offset disappears: ending the turn averages −2.0 points, Xerosic +2.1 (it was −16.3).
+- Average changes are all near zero. A self-consistent value head already expects the move its policy plays, so the mean change mostly measures bias, not how good a move is.
+- The informative number is the typical size of the change, which shows how much a move decides the game:
+  - attacks: Pecharunt ex 18.9 points, Mega Absol ex 10.0, Mega Audino ex 8.7 (these include the opponent's next turn);
+  - within a turn: Energy Switch 6.5, Boss's Orders 5.3, Adrena-Brain 4.8;
+  - search cards, energy and benching Pokémon: 1.3–3 points.
+
 **Why: the value head is optimistic.** `scripts/analysis/value_calibration.py` plays 300 self-play games per checkpoint and compares the value head's estimates with the outcomes.
 
 | seed 1 at 20k | mean estimate | actual | both players' first estimates, added up |

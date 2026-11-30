@@ -24,6 +24,11 @@ import numpy as np
 
 SEED0 = 7_700_000
 SEL_MAIN = 0
+# MOVE_VALUES_SAME_PLAYER=1: read every "after" value from the mover's own next main-phase decision
+# (its next turn, for a move that ends the turn), so the value head's self-optimism cancels; moves
+# that end the turn then also carry the opponent's turn. The game's result closes each seat's last move.
+import os
+SAME_PLAYER = os.environ.get("MOVE_VALUES_SAME_PLAYER") == "1"
 
 
 def _label(obs, opt, names):
@@ -67,6 +72,7 @@ def work(path, idx):
     for gi in idx:
         views = [SeatView(m), SeatView(m)]
         pending = None  # (seat, v_before, label, turn) of the last main-phase move
+        pend = [None, None]  # same-player mode: each seat's last move, (v_before, label, turn)
         with Game(D, D, seed=SEED0 + gi) as g:
             while not g.done:
                 obs = g.obs
@@ -97,6 +103,16 @@ def work(path, idx):
                         break
                     picks.append(c)
                 main = obs["select"]["type"] == SEL_MAIN and len(obs["select"]["option"]) >= 1
+                if SAME_PLAYER:
+                    # Close each seat's last move at that seat's own next main-phase decision.
+                    if main and v_now is not None and pend[seat] is not None:
+                        v0, lab, turn = pend[seat]
+                        rows.append({"label": lab, "delta": (v_now - v0) / 2, "turn": turn, "before": (v0 + 1) / 2, "seat": seat})
+                        pend[seat] = None
+                    if main and v_now is not None and first is not None and first >= 0:
+                        pend[seat] = (v_now, _label(obs, obs["select"]["option"][first], names), obs["current"]["turn"])
+                    g.select(sel)
+                    continue
                 # Close the previous main-phase move at the next main decision or the opponent's first one.
                 if pending is not None and v_now is not None and (main or seat != pending[0]):
                     p_seat, v0, lab, turn = pending
@@ -106,7 +122,13 @@ def work(path, idx):
                 if main and v_now is not None and first is not None and first >= 0:
                     pending = (seat, v_now, _label(obs, obs["select"]["option"][first], names), obs["current"]["turn"])
                 g.select(sel)
-            if pending is not None:  # the game ended on that move: the result is the "after" value
+            if SAME_PLAYER:  # each seat's last move: the result is its "after" value
+                for s, pe in enumerate(pend):
+                    if pe is not None:
+                        v0, lab, turn = pe
+                        v1 = 0.0 if g.result == 2 else (1.0 if g.result == s else -1.0)
+                        rows.append({"label": lab, "delta": (v1 - v0) / 2, "turn": turn, "before": (v0 + 1) / 2, "seat": s})
+            elif pending is not None:  # the game ended on that move: the result is the "after" value
                 p_seat, v0, lab, turn = pending
                 v1 = 0.0 if g.result == 2 else (1.0 if g.result == p_seat else -1.0)
                 rows.append({"label": lab, "delta": (v1 - v0) / 2, "turn": turn, "before": (v0 + 1) / 2})
