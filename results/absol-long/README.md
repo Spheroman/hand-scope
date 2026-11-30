@@ -224,18 +224,19 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 
 ## Seed 2 (training, `checks_s2_it*.txt`)
 
-| | 8000 | 10,000 |
-|---|---|---|
-| arm 5 vs arm 1 | 51.4% (49.2–53.5) | **61.4%** (59.2–63.5) |
-| arm 3 vs arm 1 | 54.6% | **59.9%** |
-| arm 5 vs arm 3 | 60.2% | 56.8% |
-| arm 5 fed the counter / arm 3's belief / nothing, vs arm 1 | | 59.5 / 58.9 / 54.1% |
-| arm 5's reliance: uninformative input (moves changed) | −7.1 (6.1%) | −4.8 (6.1%) |
-| another position's facts | −8.5 (8.0%) | −9.4 (8.7%) |
-| counter | −1.1 (3.6%) | −1.4 (4.0%) |
-| arm 3's reliance on its belief (blanked / shuffled) | −1.0 / −3.1 | −0.5 / −1.4 |
+| | 8000 | 10,000 | 16,000 |
+|---|---|---|---|
+| arm 5 vs arm 1 | 51.4% (49.2–53.5) | **61.4%** (59.2–63.5) | 51.9% (49.7–54.1) |
+| arm 3 vs arm 1 | 54.6% | **59.9%** | |
+| arm 5 vs arm 3 | 60.2% | 56.8% | |
+| arm 5 fed the counter / arm 3's belief / nothing, vs arm 1 | | 59.5 / 58.9 / 54.1% | 49.1 / — / 46.7% |
+| arm 5's reliance: uninformative input (moves changed) | −7.1 (6.1%) | −4.8 (6.1%) | −3.3 (5.8%) |
+| another position's facts | −8.5 (8.0%) | −9.4 (8.7%) | −6.3 (7.9%) |
+| counter | −1.1 (3.6%) | −1.4 (4.0%) | −1.2 (3.9%) |
+| arm 3's reliance on its belief (blanked / shuffled) | −1.0 / −3.1 | −0.5 / −1.4 | |
 
 - **At 8k seed 2's arm 5 relies on the hand as much as seeds 0 and 1 did**, but its head-to-head lead over arm 1 is small (51.4%, within noise; seeds 0 / 1 had 57.0 / 53.5%).
+- **Seed 2 at 16k (`checks_s2_it16000.txt`): the lead is already almost gone** (51.9%, from 61.4% at 10k). Arm 1 again improves late: its 20k checkpoint beats its 16k one 60.8%, and is level with arm 5 at 16k (50.5%).
 - **Seed 2 at 10k (`checks_s2_it10000.txt`) replicates the 10k oracle edge of seeds 0 and 1** (58.8 / 57.5%): arm 5 beats arm 1 61.4%, and fed the counter or arm 3's belief instead of the oracle it still wins 59.5 / 58.9%. Arm 3 also beats arm 1 (59.9%), though its belief barely matters yet.
 - **Seed 2's three arms at 8k (`checks_s2_it8000_arm3.txt`):** arm 3 beats arm 1 54.6% and loses to arm 5 39.8%. Mean vs the other arms: arm 5 55.8%, arm 3 47.2%, arm 1 47.0%. Arm 3's belief barely matters yet (blanking it costs 1.0 point, misinformation 3.1), as in seeds 0 and 1 before 10k.
 
