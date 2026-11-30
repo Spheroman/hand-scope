@@ -143,54 +143,52 @@ def play_matchup(
     return results
 
 
-def print_summary(all_results):
+def print_summary(all_results, output_path=None):
+    lines = [
+        "========== All Scenarios ==========",
+        f"{'Scenario':<25}{'P0 Win':>9}{'P1 Win':>9}"
+        f"{'Gap':>9}{'Min':>6}{'Max':>6}{'Avg':>8}"
+    ]
 
-    print("\n========== All Scenarios ==========")
-
-    print(
-        f"{'Scenario':<25}"
-        f"{'P0 Win':>9}"
-        f"{'P1 Win':>9}"
-        f"{'Gap':>9}"
-        f"{'Min':>6}"
-        f"{'Max':>6}"
-        f"{'Avg':>8}"
-    )
-
-    # Sort scenarios by position balance
     ranked = sorted(
         all_results.items(),
         key=lambda item: abs(
             item[1]["position0_win_rate"]
             - item[1]["position1_win_rate"]
-        ),
+        )
     )
 
     for name, r in ranked:
-
         p0 = r["position0_win_rate"]
         p1 = r["position1_win_rate"]
         gap = abs(p0 - p1)
 
-        print(
-            f"{name:<25}"
-            f"{p0:>9.2%}"
-            f"{p1:>9.2%}"
-            f"{gap:>9.2%}"
+        lines.append(
+            f"{name:<25}{p0:>9.2%}{p1:>9.2%}{gap:>9.2%}"
             f"{r['min_remaining_turns']:>6}"
             f"{r['max_remaining_turns']:>6}"
             f"{r['avg_remaining_turns']:>8.2f}"
         )
 
+    report = "\n".join(lines)
+
+    print(report)
+
+    if output_path is not None:
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(report, encoding="utf-8")
+
 
 def main():
     agent0 = "ppo:results/arm1-ptr-s0/final.pt"
-    agent1 = "ppo:results/arm3-s0/final.pt"
+    # agent1 = "ppo:results/arm3-s0/final.pt"
+    agent1 = agent0
 
     n_games = 100
     seed = 0
     greedy = True
-    turns_before_end = 3
+    turns_before_end = 5
 
     game_dir = Path("scenarios/pilot/games")
 
@@ -260,7 +258,7 @@ def main():
             result_dir / "all_results.json",
         )
 
-    print_summary(all_results)
+    print_summary(all_results, result_dir / f"summary_n-{turns_before_end}.txt")
 
     print(f"\nTested: {len(all_results)}/{len(game_paths)}")
 
