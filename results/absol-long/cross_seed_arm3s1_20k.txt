@@ -1,0 +1,10 @@
+== seed 1 arm 3 at 20k vs every other 20k checkpoint (2000 games each; row = arm3_s1's win rate)
+arm3_s1  vs arm1_s0 : 71.9% [69.9%, 73.8%]
+arm3_s1  vs arm1_s2 : 75.8% [73.9%, 77.6%]
+arm3_s1  vs arm5_s0 : 69.8% [67.8%, 71.8%]
+arm3_s1  vs arm5_s2 : 69.2% [67.2%, 71.2%]
+arm3_s1  vs arm3_s0 : 72.0% [70.0%, 74.0%]
+arm3_s1  vs arm1_s1 : 70.9% [68.8%, 72.8%]
+arm3_s1  vs arm5_s1 : 72.5% [70.5%, 74.4%]
+
+[exited with code 0]
