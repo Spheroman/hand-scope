@@ -1,0 +1,14 @@
+{
+ "games": 2000,
+ "pairs": {
+  "arm1|arm3": 0.4305,
+  "arm1|arm5": 0.481,
+  "arm3|arm5": 0.479
+ },
+ "baseline": {},
+ "mean_vs_others": {
+  "arm1": 0.45575,
+  "arm3": 0.52425,
+  "arm5": 0.52
+ }
+}
