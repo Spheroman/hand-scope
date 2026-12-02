@@ -239,6 +239,22 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **At 8k seed 2's arm 5 relies on the hand as much as seeds 0 and 1 did**, but its head-to-head lead over arm 1 is small (51.4%, within noise; seeds 0 / 1 had 57.0 / 53.5%).
 - **Seed 2 at 20k (`checks_s2_it20000_arm15.txt`): no reversal.** Arm 5 beats arm 1 **53.2%** (51.0–55.4; 55.5% on the probe's game set), and fed the counter 54.0%; with no information 45.9%. Both arms improved 16k -> 20k by similar amounts (arm 1's 20k beats its 16k 60.8%, arm 5's 57.8%). Arm 5 still relies on the hand (uninformative input −6.4, misinformation −6.9).
 - **So at 20k the oracle arm is behind arm 1 in seeds 0 and 1 (41.3%, 45.9%) and ahead in seed 2 (53.2%).** Averaged over the three seeds it is about level (46.8%); the mid-training lead (all three seeds, 10k) does not reliably survive to 20k.
+- **Seed 2 at 20k (`checks_s2_it20000_arm3.txt`):** arm 3 beats arm 1 55.8% and loses to arm 5 44.9%; arm 5 beats arm 1 53.2%. Blanking arm 3's belief costs 1.9 points vs itself but takes it from 56.8% to 49.3% vs arm 1: its whole edge over arm 1 is the belief. The true hand adds +1.1 / +2.2. Seed 1's arm 3 beats seed 2's 76.0%.
+
+### All three seeds at 20k
+
+| | seed 0 | seed 1 | seed 2 |
+|---|---|---|---|
+| arm 3 vs arm 1 | 40.1% | **70.9%** | 55.8% |
+| arm 5 vs arm 1 | 41.3% | 45.9% | 53.2% |
+| arm 3 vs arm 5 | 46.2% | **72.5%** | 44.9% |
+| arm 3's edge over arm 1 that is its belief (with belief - blanked, vs arm 1) | 2.3 | 15.2 | 7.5 |
+| mean vs the other two arms | arm 1 59.3%, arm 5 47.6%, arm 3 43.1% | arm 3 71.7%, arm 1 41.6%, arm 5 36.7% | arm 5 54.2%, arm 3 50.3%, arm 1 45.5% |
+
+- **Arm 3 beats arm 1 in two of three seeds** (seed 1 by a lot, seed 2 modestly); arm 5 beats arm 1 in one. Averaged over seeds: arm 3 vs arm 1 55.6%, arm 5 vs arm 1 46.8%.
+- **Where arm 3 is ahead, its belief is the reason** (blanked, it is level with or behind arm 1), and the true hand adds nothing over its own prediction.
+- **Seed 1's arm 3 is an outlier**: it beats every other 20k policy, including seed 2's arm 3 (76.0%).
+
 - **Seed 2 at 16k (`checks_s2_it16000_arm3.txt`): arm 3 still leads, by about as much as at 14k.** Arm 3 beats arm 1 57.0% (56.6% on the probe's game set); arm 5 vs arm 3 52.1%, arm 5 vs arm 1 51.9%. Blanking arm 3's belief costs 4.1 points vs itself and 5.3 vs arm 1; the true hand adds +2.1 / +1.8, the counter −0.4.
 - **Seed 2 at 14k (`checks_s2_it14000_arm3.txt`): arm 3 now relies on its belief, as seeds 0 and 1 did at 14k.** Arm 3 beats arm 1 56.9% (58.2% on the probe's game set); blanking its belief costs 3.4 points (vs itself) and 3.7 (vs arm 1), misinformation 4.4. The true hand adds nothing (+0.8), the counter substitutes (+0.2). Arm 5 is level with arm 1 (49.8%) and arm 3 (53.3%).
 - **Seed 2 at 16k (`checks_s2_it16000.txt`): the lead is already almost gone** (51.9%, from 61.4% at 10k). Arm 1 again improves late: its 20k checkpoint beats its 16k one 60.8%, and is level with arm 5 at 16k (50.5%).
