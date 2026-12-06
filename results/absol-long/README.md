@@ -128,6 +128,7 @@ Arm 3's belief input replaced, at 14k (`probe.py`). Win rates; moves changed in 
 - **Seed 1 at 20k (`checks_s1_it20000_arm3.txt`): arm 3 dominates.** Arm 3 beats arm 1 **70.9%** and arm 5 **72.5%**; arm 1 beats arm 5 54.1%. Mean vs the other arms: arm 3 71.7%, arm 1 41.6%, arm 5 36.7%.
   - With its belief blanked it still beats arm 1 56.1% (from 71.3% on the probe's game set), so about 15 points of its edge is the belief and the rest is a stronger policy.
   - Against itself, blanking costs 4.4 points and misinformation 5.6; the true hand adds nothing (−1.3) and the counter substitutes (+0.6).
+- **Seed 1's arm 3 is strong against every seed, not just its own (`cross_seed_arm3s1_20k.txt`).** Against the other seeds' 20k checkpoints: arm 1 71.9% (seed 0) and 75.8% (seed 2); arm 5 69.8% (seed 0) and 69.2% (seed 2); seed 0's arm 3 72.0%. The same-seed numbers repeat (arm 1 70.9%, arm 5 72.5%). So its edge isn't an exploit of opponents it trained against.
 - **At 20k the two seeds' arm 3 runs are far apart:** seed 0's is last of the three arms (43.1% mean), seed 1's is first (71.7%). The oracle arm 5 is behind arm 1 in both. Seed 2 (training) is the tiebreak for arm 3.
 - **The two seeds now differ:** seed 1's arm 3 is far ahead of both arms on the strength of its belief; seed 0's is a little ahead of arm 1 and behind arm 5. In both, the policy relies on the belief (3–8 points), which it didn't at 6000.
 - **Seed 1 at 20k (`checks_s1_it20000_arm15.txt`): the oracle edge is gone.** Arm 1 now beats arm 5 **54.1%** (52.0–56.3; 52.6% on the probe's game set). Fed the counter, arm 5 wins 45.2%, and with no information 40.6%. Arm 5 still relies on the hand as much as before: an uninformative input costs 5.5 points, misinformation 7.8 (7.8% / 9.2% of moves change). Arm 5 still beats the heuristic more often than arm 1 does (87.3% vs 84.0%), so it hasn't simply got weaker; which side moved:
@@ -224,20 +225,72 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 
 ## Seed 2 (training, `checks_s2_it*.txt`)
 
-| | 8000 | 10,000 |
-|---|---|---|
-| arm 5 vs arm 1 | 51.4% (49.2–53.5) | **61.4%** (59.2–63.5) |
-| arm 3 vs arm 1 | 54.6% | **59.9%** |
-| arm 5 vs arm 3 | 60.2% | 56.8% |
-| arm 5 fed the counter / arm 3's belief / nothing, vs arm 1 | | 59.5 / 58.9 / 54.1% |
-| arm 5's reliance: uninformative input (moves changed) | −7.1 (6.1%) | −4.8 (6.1%) |
-| another position's facts | −8.5 (8.0%) | −9.4 (8.7%) |
-| counter | −1.1 (3.6%) | −1.4 (4.0%) |
-| arm 3's reliance on its belief (blanked / shuffled) | −1.0 / −3.1 | −0.5 / −1.4 |
+| | 8000 | 10,000 | 16,000 |
+|---|---|---|---|
+| arm 5 vs arm 1 | 51.4% (49.2–53.5) | **61.4%** (59.2–63.5) | 51.9% (49.7–54.1) |
+| arm 3 vs arm 1 | 54.6% | **59.9%** | |
+| arm 5 vs arm 3 | 60.2% | 56.8% | |
+| arm 5 fed the counter / arm 3's belief / nothing, vs arm 1 | | 59.5 / 58.9 / 54.1% | 49.1 / — / 46.7% |
+| arm 5's reliance: uninformative input (moves changed) | −7.1 (6.1%) | −4.8 (6.1%) | −3.3 (5.8%) |
+| another position's facts | −8.5 (8.0%) | −9.4 (8.7%) | −6.3 (7.9%) |
+| counter | −1.1 (3.6%) | −1.4 (4.0%) | −1.2 (3.9%) |
+| arm 3's reliance on its belief (blanked / shuffled) | −1.0 / −3.1 | −0.5 / −1.4 | |
 
 - **At 8k seed 2's arm 5 relies on the hand as much as seeds 0 and 1 did**, but its head-to-head lead over arm 1 is small (51.4%, within noise; seeds 0 / 1 had 57.0 / 53.5%).
+- **Seed 2 at 20k (`checks_s2_it20000_arm15.txt`): no reversal.** Arm 5 beats arm 1 **53.2%** (51.0–55.4; 55.5% on the probe's game set), and fed the counter 54.0%; with no information 45.9%. Both arms improved 16k -> 20k by similar amounts (arm 1's 20k beats its 16k 60.8%, arm 5's 57.8%). Arm 5 still relies on the hand (uninformative input −6.4, misinformation −6.9).
+- **So at 20k the oracle arm is behind arm 1 in seeds 0 and 1 (41.3%, 45.9%) and ahead in seed 2 (53.2%).** Averaged over the three seeds it is about level (46.8%); the mid-training lead (all three seeds, 10k) does not reliably survive to 20k.
+- **Seed 2 at 20k (`checks_s2_it20000_arm3.txt`):** arm 3 beats arm 1 55.8% and loses to arm 5 44.9%; arm 5 beats arm 1 53.2%. Blanking arm 3's belief costs 1.9 points vs itself but takes it from 56.8% to 49.3% vs arm 1: its whole edge over arm 1 is the belief. The true hand adds +1.1 / +2.2. Seed 1's arm 3 beats seed 2's 76.0%.
+
+### All three seeds at 20k
+
+| | seed 0 | seed 1 | seed 2 |
+|---|---|---|---|
+| arm 3 vs arm 1 | 40.1% | **70.9%** | 55.8% |
+| arm 5 vs arm 1 | 41.3% | 45.9% | 53.2% |
+| arm 3 vs arm 5 | 46.2% | **72.5%** | 44.9% |
+| arm 3's edge over arm 1 that is its belief (with belief - blanked, vs arm 1) | 2.3 | 15.2 | 7.5 |
+| mean vs the other two arms | arm 1 59.3%, arm 5 47.6%, arm 3 43.1% | arm 3 71.7%, arm 1 41.6%, arm 5 36.7% | arm 5 54.2%, arm 3 50.3%, arm 1 45.5% |
+
+- **Arm 3 beats arm 1 in two of three seeds** (seed 1 by a lot, seed 2 modestly); arm 5 beats arm 1 in one. Averaged over seeds: arm 3 vs arm 1 55.6%, arm 5 vs arm 1 46.8%.
+- **Where arm 3 is ahead, its belief is the reason** (blanked, it is level with or behind arm 1), and the true hand adds nothing over its own prediction.
+- **Seed 1's arm 3 is an outlier**: it beats every other 20k policy, including seed 2's arm 3 (76.0%).
+
+- **Seed 2 at 16k (`checks_s2_it16000_arm3.txt`): arm 3 still leads, by about as much as at 14k.** Arm 3 beats arm 1 57.0% (56.6% on the probe's game set); arm 5 vs arm 3 52.1%, arm 5 vs arm 1 51.9%. Blanking arm 3's belief costs 4.1 points vs itself and 5.3 vs arm 1; the true hand adds +2.1 / +1.8, the counter −0.4.
+- **Seed 2 at 14k (`checks_s2_it14000_arm3.txt`): arm 3 now relies on its belief, as seeds 0 and 1 did at 14k.** Arm 3 beats arm 1 56.9% (58.2% on the probe's game set); blanking its belief costs 3.4 points (vs itself) and 3.7 (vs arm 1), misinformation 4.4. The true hand adds nothing (+0.8), the counter substitutes (+0.2). Arm 5 is level with arm 1 (49.8%) and arm 3 (53.3%).
+- **Seed 2 at 16k (`checks_s2_it16000.txt`): the lead is already almost gone** (51.9%, from 61.4% at 10k). Arm 1 again improves late: its 20k checkpoint beats its 16k one 60.8%, and is level with arm 5 at 16k (50.5%).
 - **Seed 2 at 10k (`checks_s2_it10000.txt`) replicates the 10k oracle edge of seeds 0 and 1** (58.8 / 57.5%): arm 5 beats arm 1 61.4%, and fed the counter or arm 3's belief instead of the oracle it still wins 59.5 / 58.9%. Arm 3 also beats arm 1 (59.9%), though its belief barely matters yet.
 - **Seed 2's three arms at 8k (`checks_s2_it8000_arm3.txt`):** arm 3 beats arm 1 54.6% and loses to arm 5 39.8%. Mean vs the other arms: arm 5 55.8%, arm 3 47.2%, arm 1 47.0%. Arm 3's belief barely matters yet (blanking it costs 1.0 point, misinformation 3.1), as in seeds 0 and 1 before 10k.
+
+## The value head is optimistic (`value_calibration.txt`, `move_values_arm3s1.txt`)
+
+**Move values.** `scripts/analysis/move_values.py` gives each main-phase move's change in the value head's win estimate (seed 1 arm 3 at 20k, 400 self-play games).
+- **Within a turn**, the moves that shift the estimate most move damage or the Active Pokémon:
+  - Energy Switch (6.5 points on average);
+  - Boss's Orders (5.3);
+  - Adrena-Brain (4.8);
+  - Lisia's Appeal (4.7).
+- **Search cards and benching Pokémon** move it 1.5–3 points.
+- **Every move that hands control to the opponent looks costly:** ending the turn averages −11.6 points.
+
+**Each move measured from the mover's side only** (`MOVE_VALUES_SAME_PLAYER=1`, `move_values_same_player_arm3s1.txt`). Each "after" value is read at the mover's own next decision, so the optimism cancels. With that:
+- The turn-handover offset disappears: ending the turn averages −2.0 points, Xerosic +2.1 (it was −16.3).
+- Average changes are all near zero. A self-consistent value head already expects the move its policy plays, so the mean change mostly measures bias, not how good a move is.
+- The informative number is the typical size of the change, which shows how much a move decides the game:
+  - attacks: Pecharunt ex 18.9 points, Mega Absol ex 10.0, Mega Audino ex 8.7 (these include the opponent's next turn);
+  - within a turn: Energy Switch 6.5, Boss's Orders 5.3, Adrena-Brain 4.8;
+  - search cards, energy and benching Pokémon: 1.3–3 points.
+
+**Why: the value head is optimistic.** `scripts/analysis/value_calibration.py` plays 300 self-play games per checkpoint and compares the value head's estimates with the outcomes.
+
+| seed 1 at 20k | mean estimate | actual | both players' first estimates, added up |
+|---|---|---|---|
+| arm 3 | 56.4% | 48.6% | **129.9%** |
+| arm 1 | 56.1% | 49.9% | **118.8%** |
+
+- **Each player overrates its own chances**, most in the opening (arm 3, turns 1–4: estimate 65.9%, actual 49.7%) and in the 40–80% range (by 8–12 points).
+- **It's calibrated near the ends** (estimates above 80% or below 10%).
+- **The likely cause is training against the opponent pool.** The learner beats the pool about 62% of the time (`wr pool` in the training log), so its value head learns that the player it evaluates for is usually favoured. Two such players add up to about 124%, in line with the measured 119–130%.
+- **For analysis**, compare value changes only between positions where the same player acts, or measure against playouts. Its absolute win estimates are biased upwards.
 
 ## Caveats
 

@@ -525,9 +525,9 @@ Both are met.
 - **Arm 4 (counter input, seed 1 at 10k) vs arm 1: 47.1%.** Only the oracle-trained arm 5 learns to use hand information (arm 5 vs arm 4: 64.1%).
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
-### At 20k, the oracle's lead is gone (Absol, `results/absol-long/`)
+### At 20k, the oracle's lead is gone in two of three seeds (Absol, `results/absol-long/`)
 
-- **Arm 1 beats arm 5 at 20k in both seeds:** 58.7% (seed 0) and 54.1% (seed 1). From about 4k to 16k arm 5 had led by 5–9 points.
+- **At 20k arm 1 beats arm 5 in seeds 0 and 1 (58.7%, 54.1%); in seed 2 arm 5 still leads (53.2%).** At 10k arm 5 led in all three seeds (58.8 / 57.5 / 61.4%). Averaged over the seeds, arm 5 is level with arm 1 at 20k.
 - **Arm 1 caught up; arm 5 didn't get worse.**
   - Arm 1 at 20k beats its own 16k checkpoint 61–63%. Arm 5 at 20k beats its 16k checkpoint 55–56%.
   - Arm 5 still relies on the hand as much as before (blanking it costs 5.5–7.9 points).
@@ -538,7 +538,8 @@ Both are met.
 - **Seed 1:** arm 3 beats arm 1 70.9% and arm 5 72.5%. About 15 points of its edge over arm 1 comes from its belief (blanked, it still wins 56.1%).
 - **Seed 0:** arm 3 loses to arm 1 (40.1%) and to arm 5 (46.2%); its belief is worth about 2 points.
 - **Both seeds:** the true hand adds nothing over arm 3's own prediction, and the counter substitutes for it.
-- **So a learned belief net can end up the strongest policy, but whether it does varies a lot by seed.** A third seed is training.
+- **Seed 2 (20k): arm 3 beats arm 1 55.8%**, and with its belief blanked it is level (49.3%), so its edge is the belief.
+- **So across three seeds a learned belief beats the no-belief baseline at 20k in two of three seeds (40.1 / 70.9 / 55.8%; mean 55.6%), always through the belief, by an amount that varies a lot with the seed.** Seed 1's arm 3 is an outlier that beats every other 20k policy (69–76%).
 
 ### Past 10k, the learned belief starts to pay (Absol, `results/absol-long/`)
 

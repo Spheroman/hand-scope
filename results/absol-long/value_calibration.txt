@@ -1,0 +1,40 @@
+results/absol-long/models/arm3-s1-it20000.pt: 23136 main-phase decisions in 300 self-play games
+  mean estimate 56.4%   actual win rate 48.6%   (difference +7.9%)
+  both players' first-decision estimates added up: mean 129.9% (consistent: 100%), middle 50% 126.6%-135.7%
+  calibration (estimate bin -> actual win rate):
+    0%-10%  n=   846  mean estimate  5.6%  actual  5.0%
+    10%-20%  n=  1306  mean estimate 15.4%  actual  9.4%
+    20%-30%  n=  1625  mean estimate 24.9%  actual 14.8%
+    30%-40%  n=  1659  mean estimate 35.0%  actual 25.2%
+    40%-50%  n=  2246  mean estimate 45.3%  actual 36.8%
+    50%-60%  n=  3563  mean estimate 55.6%  actual 44.7%
+    60%-70%  n=  5024  mean estimate 64.8%  actual 55.7%
+    70%-80%  n=  3694  mean estimate 74.7%  actual 63.2%
+    80%-90%  n=  1978  mean estimate 84.4%  actual 85.4%
+    90%-100%  n=  1195  mean estimate 95.4%  actual 97.8%
+  by game phase:
+    turns  1-4  n=  5040  mean estimate 65.9%  actual 49.7%
+    turns  5-8  n=  4164  mean estimate 59.3%  actual 49.2%
+    turns  9-12 n=  4297  mean estimate 53.2%  actual 46.4%
+    turns 13-99 n=  9428  mean estimate 51.8%  actual 48.6%
+results/absol-long/models/arm1-s1-it20000.pt: 22259 main-phase decisions in 300 self-play games
+  mean estimate 56.1%   actual win rate 49.9%   (difference +6.2%)
+  both players' first-decision estimates added up: mean 118.8% (consistent: 100%), middle 50% 113.1%-125.8%
+  calibration (estimate bin -> actual win rate):
+    0%-10%  n=  1206  mean estimate  5.5%  actual  3.6%
+    10%-20%  n=  1169  mean estimate 15.0%  actual 11.0%
+    20%-30%  n=  1366  mean estimate 25.1%  actual 19.8%
+    30%-40%  n=  1604  mean estimate 35.0%  actual 29.4%
+    40%-50%  n=  2285  mean estimate 45.5%  actual 42.4%
+    50%-60%  n=  3677  mean estimate 55.3%  actual 50.7%
+    60%-70%  n=  4251  mean estimate 65.1%  actual 54.6%
+    70%-80%  n=  3496  mean estimate 74.2%  actual 61.5%
+    80%-90%  n=  1549  mean estimate 84.7%  actual 82.6%
+    90%-100%  n=  1656  mean estimate 95.9%  actual 97.3%
+  by game phase:
+    turns  1-4  n=  4884  mean estimate 61.4%  actual 51.2%
+    turns  5-8  n=  4018  mean estimate 58.3%  actual 49.7%
+    turns  9-12 n=  3201  mean estimate 55.0%  actual 48.5%
+    turns 13-99 n= 10135  mean estimate 53.0%  actual 49.8%
+
+[exited with code 0]
