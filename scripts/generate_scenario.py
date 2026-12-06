@@ -70,7 +70,7 @@ def generate_games(
 
 if __name__ == "__main__":
     generate_games(
-        n_games=200,
+        n_games=600,
         agent0 = "ppo:results/arm1-ptr-s0/final.pt",
         agent1 = "ppo:results/arm1-ptr-s0/final.pt",
         output_dir="scenarios/pilot",

@@ -183,12 +183,12 @@ def print_summary(all_results, output_path=None):
 def main():
     agent0 = "ppo:results/arm1-ptr-s0/final.pt"
     # agent1 = "ppo:results/arm3-s0/final.pt"
-    agent1 = agent0
+    agent1 = "random"
 
     n_games = 100
     seed = 0
     greedy = True
-    turns_before_end = 5
+    turns_before_end = 3
 
     game_dir = Path("scenarios/pilot/games")
 
