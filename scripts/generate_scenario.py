@@ -1,108 +1,77 @@
-import random
 from pathlib import Path
 
 from hand_scope.baselines import resolve
-from hand_scope.scenario import (
-    record_game,
-    available_turns,
-    extract_scenario,
-    save_data,
-)
+from hand_scope.scenario import record_game, save_data
 
 
-def generate_scenarios(
-    n_scenarios,
+def generate_games(
+    n_games,
     agent0="heuristic_v5",
     agent1="heuristic_v5",
-    min_turn=6,
     seed=42,
-    output_dir="scenarios",
-    save_games=True,
+    output_dir="scenarios/pilot",
 ):
-    if n_scenarios <= 0:
-        raise ValueError("n_scenarios must be positive")
-
-    rng = random.Random(seed)
+    if n_games <= 0:
+        raise ValueError("n_games must be positive")
 
     factory0, deck0 = resolve(agent0)
     factory1, deck1 = resolve(agent1)
 
     game_dir = Path(output_dir) / "games"
-    scenario_dir = Path(output_dir) / "positions"
-
-    scenario_dir.mkdir(parents=True, exist_ok=True)
-
-    count = 0
-    attempts = 0
-    index = 0
+    game_dir.mkdir(parents=True, exist_ok=True)
 
     generated = []
+    index = 0
 
-    while count < n_scenarios:
-        attempts += 1
+    for i in range(n_games):
 
-        agents = [
-            factory0(deck0, seed=seed + attempts * 2),
-            factory1(deck1, seed=seed + attempts * 2 + 1),
-        ]
-
-        record = record_game(agents, [deck0, deck1])
-
-        turns = [
-            t for t in available_turns(record)
-            if t >= min_turn
-        ]
-
-        if not turns:
-            continue
-
-        turn = rng.choice(turns)
-        scenario = extract_scenario(record, turn)
-
-        # Avoid overwriting existing files
+        # Avoid overwriting existing games
         while True:
-            name = f"game_{index:05d}"
-            game_path = game_dir / f"{name}.json.gz"
+            game_name = f"game_{index:05d}"
+            game_path = game_dir / f"{game_name}.json.gz"
 
-            if (
-                not game_path.exists()
-                and not list(scenario_dir.glob(f"{name}_turn*"))
-            ):
+            if not game_path.exists():
                 break
 
             index += 1
 
-        scenario_path = (
-            scenario_dir / f"{name}_turn{turn}.json.gz"
+        agents = [
+            factory0(deck0, seed=seed + index * 2),
+            factory1(deck1, seed=seed + index * 2 + 1),
+        ]
+
+        # Record the entire game
+        record = record_game(agents, [deck0, deck1])
+
+        save_data(record, game_path)
+
+        generated.append(game_path)
+
+        total_turns = max(
+            d["turn"] for d in record["decisions"]
         )
 
-        if save_games:
-            save_data(record, game_path)
-
-        save_data(scenario, scenario_path)
-
-        generated.append(scenario_path)
-
-        count += 1
-        index += 1
-
         print(
-            f"[{count}/{n_scenarios}] "
-            f"Turn: {turn} | "
+            f"[{i + 1}/{n_games}] "
+            f"{game_name} | "
+            f"Turns: {total_turns} | "
             f"Decisions: {len(record['decisions'])} | "
             f"Winner: {record['result']}",
             flush=True,
         )
 
-    print(f"\nGenerated {count} scenarios.")
-    print(f"Total attempted games: {attempts}")
+        index += 1
+
+    print(f"\nGenerated {len(generated)} games.")
+    print(f"Saved to: {game_dir}")
 
     return generated
 
 
 if __name__ == "__main__":
-    generate_scenarios(
-        n_scenarios=20,
+    generate_games(
+        n_games=600,
+        agent0 = "ppo:results/arm1-ptr-s0/final.pt",
+        agent1 = "ppo:results/arm1-ptr-s0/final.pt",
         output_dir="scenarios/pilot",
-        save_games=True,
     )
