@@ -292,6 +292,22 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **The likely cause is training against the opponent pool.** The learner beats the pool about 62% of the time (`wr pool` in the training log), so its value head learns that the player it evaluates for is usually favoured. Two such players add up to about 124%, in line with the measured 119–130%.
 - **For analysis**, compare value changes only between positions where the same player acts, or measure against playouts. Its absolute win estimates are biased upwards.
 
+## Seeds 3 and 4 (training to 20k)
+
+### Seed 4 at 10k (`checks_s4_it10000.txt`)
+
+| at 10k | seed 0 | seed 1 | seed 2 | **seed 4** |
+|---|---|---|---|---|
+| arm 5 vs arm 1 | 58.8% | 57.5% | 61.4% | **61.4%** |
+| arm 5 fed the counter, vs arm 1 | 55.2% | 54.8% | 59.5% | 58.3% |
+| arm 5 fed arm 3's belief, vs arm 1 | 54.6% | 56.1% | 58.9% | 58.4% |
+| arm 5 fed nothing, vs arm 1 | 49.4% | 48.6% | 54.1% | 50.1% |
+| arm 3 vs arm 1 | 47.8% | 51.1% | 59.9% | **59.0%** |
+| arm 3's reliance on its belief (blanked, vs itself) | — | — | −0.5 | −1.6 |
+
+- **The 10k oracle lead replicates in a fourth seed:** arm 5 beats arm 1 61.4%. Fed public information (the counter or arm 3's belief) it still wins 58%; fed nothing, it's level (50.1%).
+- **Arm 3 is ahead of arm 1 at 10k (59.0%)** but barely uses its belief yet (−1.6), as in the other seeds before 14k.
+
 ## Caveats
 
 - **Seeds:** two seeds (0 and 1) for arms 1, 3 and 5; arm 4 has seed 1 only. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).
