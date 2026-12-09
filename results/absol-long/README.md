@@ -294,19 +294,21 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 
 ## Seeds 3 and 4 (training to 20k)
 
-### Seed 4 at 10k (`checks_s4_it10000.txt`)
+### All five seeds at 10k (`checks_s3_it10000.txt`, `checks_s4_it10000.txt`)
 
-| at 10k | seed 0 | seed 1 | seed 2 | **seed 4** |
-|---|---|---|---|---|
-| arm 5 vs arm 1 | 58.8% | 57.5% | 61.4% | **61.4%** |
-| arm 5 fed the counter, vs arm 1 | 55.2% | 54.8% | 59.5% | 58.3% |
-| arm 5 fed arm 3's belief, vs arm 1 | 54.6% | 56.1% | 58.9% | 58.4% |
-| arm 5 fed nothing, vs arm 1 | 49.4% | 48.6% | 54.1% | 50.1% |
-| arm 3 vs arm 1 | 47.8% | 51.1% | 59.9% | **59.0%** |
-| arm 3's reliance on its belief (blanked, vs itself) | — | — | −0.5 | −1.6 |
+| at 10k | seed 0 | seed 1 | seed 2 | seed 3 | seed 4 | **mean** |
+|---|---|---|---|---|---|---|
+| arm 5 vs arm 1 | 58.8% | 57.5% | 61.4% | 58.6% | 61.4% | **59.5%** |
+| arm 5 fed the counter, vs arm 1 | 55.2% | 54.8% | 59.5% | 56.8% | 58.3% | **56.9%** |
+| arm 5 fed arm 3's belief, vs arm 1 | 54.6% | 56.1% | 58.9% | 57.5% | 58.4% | 57.1% |
+| arm 5 fed nothing, vs arm 1 | 49.4% | 48.6% | 54.1% | 51.9% | 50.1% | 50.8% |
+| arm 3 vs arm 1 | 47.8% | 51.1% | 59.9% | 57.2% | 59.0% | 55.0% |
+| arm 3's reliance on its belief (blanked, vs itself) | — | — | −0.5 | −3.5 | −1.6 | |
 
-- **The 10k oracle lead replicates in a fourth seed:** arm 5 beats arm 1 61.4%. Fed public information (the counter or arm 3's belief) it still wins 58%; fed nothing, it's level (50.1%).
-- **Arm 3 is ahead of arm 1 at 10k (59.0%)** but barely uses its belief yet (−1.6), as in the other seeds before 14k.
+- **The 10k oracle lead holds in all five seeds** (57.5–61.4%, mean 59.5%).
+- **Most of it survives on public information:** fed the card counter instead of the oracle, arm 5 still beats arm 1 in every seed (mean 56.9%).
+- **Fed nothing, it is level with arm 1** (mean 50.8%), so the lead is the information.
+- **Arm 3 beats arm 1 at 10k in three of five seeds** (mean 55.0%), mostly before it relies on its belief.
 
 ## Caveats
 

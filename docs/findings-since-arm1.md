@@ -525,6 +525,14 @@ Both are met.
 - **Arm 4 (counter input, seed 1 at 10k) vs arm 1: 47.1%.** Only the oracle-trained arm 5 learns to use hand information (arm 5 vs arm 4: 64.1%).
 - **Two seeds now agree at 10k almost number for number**, so the oracle edge is not a single-seed artifact.
 
+### Five seeds at 10k (Absol, `results/absol-long/`)
+
+- **Arm 5 vs arm 1 at 10k:** 58.8 / 57.5 / 61.4 / 58.6 / 61.4% (mean 59.5%).
+- **Fed the card counter instead of the oracle:** mean 56.9%, ahead in every seed.
+- **Fed nothing:** mean 50.8%, level.
+
+Training with the hand, then playing with a public estimate of it, beats the no-belief baseline at mid-training in every seed. Seeds 3 and 4 are still training toward 20k.
+
 ### At 20k, the oracle's lead is gone in two of three seeds (Absol, `results/absol-long/`)
 
 - **At 20k arm 1 beats arm 5 in seeds 0 and 1 (58.7%, 54.1%); in seed 2 arm 5 still leads (53.2%).** At 10k arm 5 led in all three seeds (58.8 / 57.5 / 61.4%). Averaged over the seeds, arm 5 is level with arm 1 at 20k.
