@@ -310,6 +310,19 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Fed nothing, it is level with arm 1** (mean 50.8%), so the lead is the information.
 - **Arm 3 beats arm 1 at 10k in three of five seeds** (mean 55.0%), mostly before it relies on its belief.
 
+### Arm 5 vs arm 1 at 20k, four seeds (`checks_s4_it20000_arm15.txt`)
+
+| at 20k | seed 0 | seed 1 | seed 2 | seed 4 | mean |
+|---|---|---|---|---|---|
+| arm 5 vs arm 1 | 41.3% | 45.9% | 53.2% | **59.8%** | 50.1% |
+| arm 5 fed the counter, vs arm 1 | 39.4% | 45.2% | 54.0% | 57.6% | 49.1% |
+| arm 5 fed nothing, vs arm 1 | 34.9% | 40.6% | 45.9% | 55.5% | 44.2% |
+
+- **Seed 4 keeps the oracle lead to 20k** (59.8%; 61.4% at 10k).
+- **Both seed 4 arms improved a lot from 16k to 20k:** arm 1's 20k checkpoint beats its 16k one 71.9%, and arm 5's 64.9%.
+- **Fed nothing, seed 4's arm 5 still beats arm 1** (55.5%), so part of its 20k edge is general strength.
+- **Across four seeds, arm 5 vs arm 1 at 20k averages 50.1%: level.** It is ahead in two seeds and behind in two, after leading in every seed at 10k. Seed 3's arm 5 is still training.
+
 ## Caveats
 
 - **Seeds:** two seeds (0 and 1) for arms 1, 3 and 5; arm 4 has seed 1 only. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).

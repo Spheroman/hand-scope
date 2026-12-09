@@ -533,9 +533,9 @@ Both are met.
 
 Training with the hand, then playing with a public estimate of it, beats the no-belief baseline at mid-training in every seed. Seeds 3 and 4 are still training toward 20k.
 
-### At 20k, the oracle's lead is gone in two of three seeds (Absol, `results/absol-long/`)
+### At 20k, the oracle's lead holds in two of four seeds (Absol, `results/absol-long/`)
 
-- **At 20k arm 1 beats arm 5 in seeds 0 and 1 (58.7%, 54.1%); in seed 2 arm 5 still leads (53.2%).** At 10k arm 5 led in all three seeds (58.8 / 57.5 / 61.4%). Averaged over the seeds, arm 5 is level with arm 1 at 20k.
+- **At 20k arm 1 beats arm 5 in seeds 0 and 1 (58.7%, 54.1%); in seeds 2 and 4 arm 5 still leads (53.2%, 59.8%).** At 10k arm 5 led in all five seeds (mean 59.5%). Averaged over the four seeds at 20k, arm 5 is level with arm 1 (50.1%).
 - **Arm 1 caught up; arm 5 didn't get worse.**
   - Arm 1 at 20k beats its own 16k checkpoint 61–63%. Arm 5 at 20k beats its 16k checkpoint 55–56%.
   - Arm 5 still relies on the hand as much as before (blanking it costs 5.5–7.9 points).
