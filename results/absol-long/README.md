@@ -328,6 +328,14 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
   - The counter: 61.1%.
 - **The oracle doesn't help** (60.9%).
 
+### Seed 4 at 16k (`checks_s4_it16000_arm3.txt`)
+
+- **Arm 3 beats arm 1 53.5%, down from 62.2% at 14k.** Seed 4's arm 1 improved a lot over this stretch: its 20k checkpoint beats its 16k one 71.9%.
+- **Arm 3 still relies on its belief.**
+  - A constant belief: 50.2% (−3.3).
+  - A shuffled belief: 50.0% (−3.5).
+- **The oracle adds +0.5.**
+
 ### Seed 4 at 14k (`checks_s4_it14000_arm3.txt`)
 
 - **Arm 3 beats arm 1 62.2%, and arm 5 beats arm 1 63.5%.** Arm 5 beats arm 3 53.7%.
