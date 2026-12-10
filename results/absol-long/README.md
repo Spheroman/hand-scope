@@ -319,6 +319,25 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Arm 3 relies on its belief even here** (constant −3.1, shuffled −4.1 vs itself; the oracle adds +1.0).
 - **Arm 3's lead over arm 1 grew from 51.3% at 14k to 62.2% at 16k.**
 
+### Seed 4 arm 3 at 20k (`checks_s4_it20000_arm3.txt`)
+
+- **Arm 3 is level with arm 1 at 20k** (48.9%; 50.8% in the matrix). It led 62.2% at 14k and 53.5% at 16k.
+- **Its belief is worth about 2 points now** (constant 47.0%, shuffled 46.3%). The oracle doesn't help (48.5%).
+- **Arm 5 beats both of them** (59.8% vs arm 1, 57.4% vs arm 3).
+- **All three arms improved a lot from 16k to 20k.** Arm 3's 20k checkpoint beats its 16k one 69.0%.
+
+### Five seeds at 20k: arm 3 and arm 5 vs arm 1
+
+| at 20k, vs arm 1 | seed 0 | seed 1 | seed 2 | seed 3 | seed 4 | mean |
+|---|---|---|---|---|---|---|
+| arm 3 (own belief) | 40.1% | 70.9% | 55.8% | 66.7% | 48.9% | 56.5% |
+| arm 5 (oracle) | 41.3% | 45.9% | 53.2% | 69.2% | 59.8% | 53.9% |
+| arm 5 fed nothing | 34.9% | 40.6% | 45.9% | 67.8% | 55.5% | 48.9% |
+
+- **Arm 3 beats arm 1 in three of five seeds, and arm 5 in three of five.** Neither result is consistent.
+- **Within each seed, the belief or oracle input is worth 1–7 points.** Across seeds, the same arm ranges over about 30 points.
+- **With five seeds, the 20k data can't separate the arms from seed noise.** The clearest consistent effect is still at 10k: arm 5 beat arm 1 in all five seeds (mean 59.5%).
+
 ### Seed 3 arm 5 at 20k (`checks_s3_it20000_arm5.txt`)
 
 - **Arm 5 beats arm 1 69.2%,** but the oracle isn't why.
