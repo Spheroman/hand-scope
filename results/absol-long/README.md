@@ -319,6 +319,16 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Arm 3 relies on its belief even here** (constant −3.1, shuffled −4.1 vs itself; the oracle adds +1.0).
 - **Arm 3's lead over arm 1 grew from 51.3% at 14k to 62.2% at 16k.**
 
+### Seed 3 arm 3 at 20k (`checks_s3_it20000_arm3.txt`)
+
+- **Arm 3 beats arm 1 66.7% at 20k** (67.6% in the matrix). That's the second-largest arm 3 margin, after seed 1 (70.9%).
+- **It relies on its belief only a little now.**
+  - A constant belief: 64.5% (−2.2).
+  - A shuffled belief: 64.7%.
+  - The oracle: 68.5% (+1.8).
+- **Most of its edge over arm 1 is general strength.**
+- **Its 20k checkpoint beats its 16k one 68.4%.** Even the 16k checkpoint beats arm 1 at 20k (56.2%).
+
 ### Seed 3 arm 5 at 16k (`checks_s3_it16000_arm5.txt`)
 
 - **Arm 5 beats arm 1 56.4% with the oracle.**

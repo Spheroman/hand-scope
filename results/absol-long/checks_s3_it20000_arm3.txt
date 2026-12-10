@@ -1,0 +1,11 @@
+== s3: arm 3 at 20000, belief replaced, vs arm 1 at 20000
+same      probed side wins  66.7%  [64.6%, 68.7%]  n=2000
+constant  probed side wins  64.5%  [62.3%, 66.5%]  n=2000  greedy move changed in 3.48% of 135133 choices
+counter   probed side wins  66.8%  [64.7%, 68.8%]  n=2000  greedy move changed in 1.36% of 136545 choices
+oracle    probed side wins  68.5%  [66.4%, 70.5%]  n=2000  greedy move changed in 3.14% of 136774 choices
+shuffled  probed side wins  64.7%  [62.6%, 66.8%]  n=2000  greedy move changed in 4.42% of 135595 choices
+== s3 matrix: arm 3 at 16k and 20k, arm 1 at 20k
+a1_20k   vs a3_16k  : 43.8% [41.6%, 45.9%]
+a1_20k   vs a3_20k  : 32.4% [30.3%, 34.4%]
+a3_16k   vs a3_20k  : 31.6% [29.6%, 33.7%]
+mean vs the other arms: {'a1_20k': '38.0%', 'a3_16k': '44.0%', 'a3_20k': '68.0%'}
