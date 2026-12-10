@@ -310,6 +310,15 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Fed nothing, it is level with arm 1** (mean 50.8%), so the lead is the information.
 - **Arm 3 beats arm 1 at 10k in three of five seeds** (mean 55.0%), mostly before it relies on its belief.
 
+### Seed 3 at 14k (`checks_s3_it14000_arm3.txt`)
+
+- **The arms are closer than in seed 4.**
+  - Arm 3 vs arm 1: 51.3%.
+  - Arm 5 vs arm 1: 56.0%.
+  - Arm 5 vs arm 3: 51.4%.
+- **Arm 3 relies on its belief even here** (constant −3.1, shuffled −4.1 vs itself; the oracle adds +1.0).
+- **Arm 3's lead over arm 1 grew from 51.3% at 14k to 62.2% at 16k.**
+
 ### Seed 3 at 16k (`checks_s3_it16000_arm3.txt`)
 
 - **Arm 3 beats arm 1 62.2%.**
