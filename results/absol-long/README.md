@@ -319,6 +319,29 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Arm 3 relies on its belief even here** (constant −3.1, shuffled −4.1 vs itself; the oracle adds +1.0).
 - **Arm 3's lead over arm 1 grew from 51.3% at 14k to 62.2% at 16k.**
 
+### Seed 3 arm 5 at 20k (`checks_s3_it20000_arm5.txt`)
+
+- **Arm 5 beats arm 1 69.2%,** but the oracle isn't why.
+  - Fed nothing useful, it still wins 67.8% (−1.4).
+  - Fed the counter: 68.4%.
+  - Fed a shuffled hand: 64.2%.
+- **At 16k its whole lead came from the oracle; at 20k it is general strength.**
+- **Seed 3's arm 1 is the weak one at 20k.**
+  - It loses to arm 3 (67.6%) and arm 5 (69.2%).
+  - Arm 5 at 20k beats its own 16k checkpoint 70.5%, but its 16k checkpoint vs arm 1 at 20k is only 53.0%.
+- **Arm 3 and arm 5 are level at 20k** (49.1% / 50.9%).
+
+### Arm 5 vs arm 1 at 20k, five seeds
+
+| at 20k | seed 0 | seed 1 | seed 2 | seed 3 | seed 4 | mean |
+|---|---|---|---|---|---|---|
+| arm 5 vs arm 1 | 41.3% | 45.9% | 53.2% | 69.2% | 59.8% | 53.9% |
+| fed the counter | 39.4% | 45.2% | 54.0% | 68.4% | 57.6% | 52.9% |
+| fed nothing | 34.9% | 40.6% | 45.9% | 67.8% | 55.5% | 48.9% |
+
+- **The seed-to-seed spread (41–69%) is much bigger than the oracle effect inside any seed.** The oracle adds 1.4–7.3 points over feeding nothing.
+- **At 20k, what separates the arms is mostly how each self-play run happened to develop.** The information arm 5 is given matters less.
+
 ### Seed 3 arm 3 at 20k (`checks_s3_it20000_arm3.txt`)
 
 - **Arm 3 beats arm 1 66.7% at 20k** (67.6% in the matrix). That's the second-largest arm 3 margin, after seed 1 (70.9%).
