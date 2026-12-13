@@ -35,7 +35,8 @@ CARD_IDS = {
     "Basic {D} Energy": 7,
 }
 
-# Dragapult list based on Demi Eaton's Louisville Regional build,
+# Dragapult list based on Demi Eaton's build (https://limitlesstcg.com/decks/list/29678), which
+# Riley McKay won Regional Louisville 2026-10-10 with,
 # with -1 Crushing Hammer / +1 Special Red Card for extra hand disruption.
 DRAGAPULT_DECK: list[int] = (
     [119] * 4    # Dreepy
