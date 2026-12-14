@@ -293,6 +293,20 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **The likely cause is training against the opponent pool.** The learner beats the pool about 62% of the time (`wr pool` in the training log), so its value head learns that the player it evaluates for is usually favoured. Two such players add up to about 124%, in line with the measured 119–130%.
 - **For analysis**, compare value changes only between positions where the same player acts, or measure against playouts. Its absolute win estimates are biased upwards.
 
+## Same public input, different training: arm 5 with the counter vs arm 4 (`checks_s1_it10000_arm5_vs_arm4.txt`)
+
+Seed 1 at 10k, 6000 games per row. Arm 4 trained and plays with the card counter; arm 5 trained with the true hand.
+
+| arm 5 is fed | arm 5 vs arm 4 |
+|---|---|
+| card counter (the same public input as arm 4) | **60.1%** [58.9, 61.4] |
+| true hand | 63.4% [62.2, 64.6] |
+| nothing (a constant) | 57.1% [55.9, 58.4] |
+
+- **On equal public information, the policy trained with the true hand wins.** The counter alone doesn't explain arm 5's results.
+- **Most of that lead isn't use of the counter:** arm 5 wins 57.1% with no information, and the counter adds 3.0 points. Arm 4 is a weak policy on this seed (47.1% vs arm 1).
+- **One seed only.** Arm 4 wasn't trained on other Absol seeds, and seeds vary a lot.
+
 ## Seeds 3 and 4, and the five-seed results
 
 ### Five seeds at 20k: arm 3 and arm 5 vs arm 1
