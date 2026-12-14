@@ -451,7 +451,7 @@ Both are met.
 
 ## 11. Caveats to state
 
-- **Seeds:** Absol PPO results are one seed per arm. Dragapult arms 1–4 have 3 seeds; arm 5a has 1.
+- **Seeds:** the 2000-iteration Absol results in section 8 are one seed per arm; the longer runs in section 13 have five for arms 1, 3 and 5. Dragapult arms 1–4 have 3 seeds; arm 5a has 1.
 - **Value-head units:** decision-quality regrets are the model's own one-turn estimates. The paired win
   rates are the outcome-level check.
 - **Weak heuristics:** they separate strong agents poorly (86–89% for every Dragapult final). Head to head
@@ -531,23 +531,33 @@ Both are met.
 - **Fed the card counter instead of the oracle:** mean 56.9%, ahead in every seed.
 - **Fed nothing:** mean 50.8%, level.
 
-Training with the hand, then playing with a public estimate of it, beats the no-belief baseline at mid-training in every seed. Seeds 3 and 4 are still training toward 20k.
+Training with the hand, then playing with a public estimate of it, beats the no-belief baseline at mid-training in every seed.
 
-### At 20k, the oracle's lead holds in three of five seeds, and seeds matter more than the oracle (Absol, `results/absol-long/`)
+### Five seeds at 20k: seeds matter more than the input (Absol, `results/absol-long/`)
 
-- **At 20k arm 1 beats arm 5 in seeds 0 and 1 (58.7%, 54.1%); in seeds 2 and 4 arm 5 still leads (53.2%, 59.8%).** At 10k arm 5 led in all five seeds (mean 59.5%). Arm 3 vs arm 1 at 20k over five seeds: 40.1 / 70.9 / 55.8 / 66.7 / 48.9% (mean 56.5%). Seed 3 (69.2%) brings arm 5's five-seed mean at 20k to 53.9%; fed nothing, 48.9%. The spread between seeds (41–69%) is much larger than the oracle's effect within a seed (1.4–7.3 points).
-- **Arm 1 caught up; arm 5 didn't get worse.**
+| vs arm 1 at 20k | seed 0 | seed 1 | seed 2 | seed 3 | seed 4 | mean |
+|---|---|---|---|---|---|---|
+| arm 3 (own belief) | 40.1% | 70.9% | 55.8% | 66.7% | 48.9% | 56.5% |
+| arm 5 (oracle) | 41.3% | 45.9% | 53.2% | 69.2% | 59.8% | 53.9% |
+| arm 5 fed nothing | 34.9% | 40.6% | 45.9% | 67.8% | 55.5% | 48.9% |
+
+- **Arms 3 and 5 each beat arm 1 in three of five seeds.** At 10k arm 5 led in all five (mean 59.5%).
+- **The spread between seeds (about 30 points) is larger than the input's worth within a seed:** 1.4–7.3 points for arm 5 (mean 4.9) and 1.9–15.2 for arm 3 (mean 5.8).
+- **In seeds 0 and 1 arm 1 caught up; arm 5 didn't get worse.**
   - Arm 1 at 20k beats its own 16k checkpoint 61–63%. Arm 5 at 20k beats its 16k checkpoint 55–56%.
   - Arm 5 still relies on the hand as much as before (blanking it costs 5.5–7.9 points).
-- **Reading:** with enough training, the no-belief policy plays the matchup well enough that the oracle input stops paying in head-to-head play. One interpretation is that hand information sped learning up rather than raised the final level. Neither arm has converged, so 20k doesn't settle the ceiling.
+- **In seed 3 arm 5's 20k lead is mostly general strength:** fed nothing, it still wins 67.8%.
+- **Reading:** hand information sped learning up; whether it raises the final level is open. No arm has converged, so 20k doesn't settle the ceiling.
 
-### Arm 3 at 20k: one seed dominant, one seed last
+### Arm 3 at 20k: the result depends on the seed
 
 - **Seed 1:** arm 3 beats arm 1 70.9% and arm 5 72.5%. About 15 points of its edge over arm 1 comes from its belief (blanked, it still wins 56.1%).
 - **Seed 0:** arm 3 loses to arm 1 (40.1%) and to arm 5 (46.2%); its belief is worth about 2 points.
-- **Both seeds:** the true hand adds nothing over arm 3's own prediction, and the counter substitutes for it.
+- **Seeds 0 and 1:** the true hand adds nothing over arm 3's own prediction, and the counter substitutes for it.
 - **Seed 2 (20k): arm 3 beats arm 1 55.8%**, and with its belief blanked it is level (49.3%), so its edge is the belief.
-- **So across three seeds a learned belief beats the no-belief baseline at 20k in two of three seeds (40.1 / 70.9 / 55.8%; mean 55.6%), always through the belief, by an amount that varies a lot with the seed.** Seed 1's arm 3 is an outlier that beats every other 20k policy (69–76%).
+- **Seed 3: arm 3 beats arm 1 66.7%**, mostly on general strength: its belief is worth 2.2 points.
+- **Seed 4: arm 3 is level with arm 1** (48.9%), after leading 62.2% at 14k and 53.5% at 16k. Its belief is worth 1.9 points.
+- **Overall, arm 3 beats arm 1 in three of five seeds (mean 56.5%).** In seed 2 its whole lead is the belief, in seed 1 most of it, and in seed 3 little of it. Seed 1's arm 3 beats every other seed 0–2 policy at 20k (69–76%); it hasn't played seeds 3 and 4.
 
 ### Past 10k, the learned belief starts to pay (Absol, `results/absol-long/`)
 
@@ -608,7 +618,7 @@ Training with the hand, then playing with a public estimate of it, beats the no-
 2. **Win-rate impact:** about +5–9 points with perfect information (search +5.4; the oracle policy +7–9 at 10k); +5–6 from public information used by the oracle-trained policy at 10k, in both seeds.
 3. **How common:** about 6% of positions beyond search noise; 8–10% of arm 5's decisions. Each single flagged decision is worth under about 2 points.
 4. **Is one case enough?** No. Single checkpoints swing ±10 points (59% → 48% → 57%), so the claim needs seeds and several checkpoints.
-5. **Fair comparison:** belief arms need longer, as Chongwei expected. Compare learning curves at matched iterations across seeds to a plateau. Two seeds now agree at 10k. Still missing: convergence, a third seed, and a same-size meaningless-input control.
+5. **Fair comparison:** belief arms need longer, as Chongwei expected. Compare learning curves at matched iterations across seeds to a plateau. Five seeds agree at 10k (arm 5 ahead in all of them); at 20k they disagree. Still missing: convergence and a same-size meaningless-input control.
 
 ### Next (agreed with the team)
 

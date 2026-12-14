@@ -1,8 +1,9 @@
-# Absol mirror: longer training (2000 → 10,000 iterations)
+# Absol mirror: longer training (2000 → 20,000 iterations)
 
 Follow-up to `results/absol-phase1/`. At 2000 iterations no PPO arm used the opponent's hand, even arm 5,
-which is given the true hand. These runs continue seed 0 of arms 1, 3 and 5 toward 10k, and start seed 1 of
-arms 1, 3, 4 and 5 from scratch. The runs are still training; this records what was measured on the way.
+which is given the true hand. These runs take arms 1, 3 and 5 to 20k on five seeds (seed 0 continues the 2000-iteration runs; seeds 1–4
+start from scratch), and arm 4 to 10k on seed 1. Training is finished. **The summary is "Five seeds at 20k" below;**
+the other sections record what was measured on the way.
 All games are seeded and seat-alternated, greedy play, with 2000 games per pairing unless noted (± about 2.2
 points).
 
@@ -292,7 +293,26 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **The likely cause is training against the opponent pool.** The learner beats the pool about 62% of the time (`wr pool` in the training log), so its value head learns that the player it evaluates for is usually favoured. Two such players add up to about 124%, in line with the measured 119–130%.
 - **For analysis**, compare value changes only between positions where the same player acts, or measure against playouts. Its absolute win estimates are biased upwards.
 
-## Seeds 3 and 4 (training to 20k)
+## Seeds 3 and 4, and the five-seed results
+
+### Five seeds at 20k: arm 3 and arm 5 vs arm 1
+
+| at 20k, vs arm 1 | seed 0 | seed 1 | seed 2 | seed 3 | seed 4 | mean |
+|---|---|---|---|---|---|---|
+| **arm 3 (own belief)** | 40.1% | 70.9% | 55.8% | 66.7% | 48.9% | **56.5%** |
+| arm 3, constant belief | 37.9% | 56.1% | 49.3% | 64.5% | 47.0% | 51.0% |
+| what the belief is worth (points) | 2.3 | 15.2 | 7.5 | 2.2 | 1.9 | 5.8 |
+| **arm 5 (oracle)** | 41.3% | 45.9% | 53.2% | 69.2% | 59.8% | **53.9%** |
+| arm 5 fed the counter | 39.4% | 45.2% | 54.0% | 68.4% | 57.6% | 52.9% |
+| arm 5 fed nothing | 34.9% | 40.6% | 45.9% | 67.8% | 55.5% | 48.9% |
+| what the oracle is worth (points) | 6.4 | 5.3 | 7.3 | 1.4 | 4.3 | 4.9 |
+
+"Worth" is the drop when the input is replaced by a constant. For arm 3 it comes from the probe's own game set, so it can differ slightly from the first two rows.
+
+- **Arm 3 beats arm 1 in three of five seeds, and so does arm 5.** Neither result is consistent.
+- **The spread between seeds is about 30 points for either arm.** That is larger than the input's worth within a seed: 1.9–15.2 points for arm 3, 1.4–7.3 for arm 5. Five seeds can't separate the arms at 20k.
+- **Blanking the input lowers the win rate in every seed, for both arms,** though by only about 2 points or less in seed 3 (both arms) and seed 4 (arm 3), which is within one probe's error.
+- **The clearest result is at 10k:** arm 5 beat arm 1 in all five seeds (mean 59.5%).
 
 ### All five seeds at 10k (`checks_s3_it10000.txt`, `checks_s4_it10000.txt`)
 
@@ -326,18 +346,6 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Arm 5 beats both of them** (59.8% vs arm 1, 57.4% vs arm 3).
 - **All three arms improved a lot from 16k to 20k.** Arm 3's 20k checkpoint beats its 16k one 69.0%.
 
-### Five seeds at 20k: arm 3 and arm 5 vs arm 1
-
-| at 20k, vs arm 1 | seed 0 | seed 1 | seed 2 | seed 3 | seed 4 | mean |
-|---|---|---|---|---|---|---|
-| arm 3 (own belief) | 40.1% | 70.9% | 55.8% | 66.7% | 48.9% | 56.5% |
-| arm 5 (oracle) | 41.3% | 45.9% | 53.2% | 69.2% | 59.8% | 53.9% |
-| arm 5 fed nothing | 34.9% | 40.6% | 45.9% | 67.8% | 55.5% | 48.9% |
-
-- **Arm 3 beats arm 1 in three of five seeds, and arm 5 in three of five.** Neither result is consistent.
-- **Within each seed, the belief or oracle input is worth 1–7 points.** Across seeds, the same arm ranges over about 30 points.
-- **With five seeds, the 20k data can't separate the arms from seed noise.** The clearest consistent effect is still at 10k: arm 5 beat arm 1 in all five seeds (mean 59.5%).
-
 ### Seed 3 arm 5 at 20k (`checks_s3_it20000_arm5.txt`)
 
 - **Arm 5 beats arm 1 69.2%,** but the oracle isn't why.
@@ -349,17 +357,6 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
   - It loses to arm 3 (67.6%) and arm 5 (69.2%).
   - Arm 5 at 20k beats its own 16k checkpoint 70.5%, but its 16k checkpoint vs arm 1 at 20k is only 53.0%.
 - **Arm 3 and arm 5 are level at 20k** (49.1% / 50.9%).
-
-### Arm 5 vs arm 1 at 20k, five seeds
-
-| at 20k | seed 0 | seed 1 | seed 2 | seed 3 | seed 4 | mean |
-|---|---|---|---|---|---|---|
-| arm 5 vs arm 1 | 41.3% | 45.9% | 53.2% | 69.2% | 59.8% | 53.9% |
-| fed the counter | 39.4% | 45.2% | 54.0% | 68.4% | 57.6% | 52.9% |
-| fed nothing | 34.9% | 40.6% | 45.9% | 67.8% | 55.5% | 48.9% |
-
-- **The seed-to-seed spread (41–69%) is much bigger than the oracle effect inside any seed.** The oracle adds 1.4–7.3 points over feeding nothing.
-- **At 20k, what separates the arms is mostly how each self-play run happened to develop.** The information arm 5 is given matters less.
 
 ### Seed 3 arm 3 at 20k (`checks_s3_it20000_arm3.txt`)
 
@@ -391,7 +388,7 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 
 ### Seed 4 at 16k (`checks_s4_it16000_arm3.txt`)
 
-- **Arm 3 beats arm 1 53.5%, down from 62.2% at 14k.** Seed 4's arm 1 improved a lot over this stretch: its 20k checkpoint beats its 16k one 71.9%.
+- **Arm 3 beats arm 1 53.5%, down from 62.2% at 14k.** The probes don't show why: neither arm's 14k checkpoint was played against its own 16k one.
 - **Arm 3 still relies on its belief.**
   - A constant belief: 50.2% (−3.3).
   - A shuffled belief: 50.0% (−3.5).
@@ -403,21 +400,14 @@ Arm 5 at 10,000 against arm 1 at 10,000, by arm 5's hand input (seed 1; arm 3's 
 - **Arm 3 relies on its belief.** With a constant belief it falls to 56.5% vs arm 1 (−5.7), and against itself to 46.6%; a shuffled belief costs −4.4.
 - **Giving arm 3 the oracle barely helps:** 63.4% vs arm 1 (+1.2), and 51.8% vs itself.
 
-### Arm 5 vs arm 1 at 20k, four seeds (`checks_s4_it20000_arm15.txt`)
+### Seed 4 arms 1 and 5 at 20k (`checks_s4_it20000_arm15.txt`, `matrix_s4_16k_vs_20k.json`)
 
-| at 20k | seed 0 | seed 1 | seed 2 | seed 4 | mean |
-|---|---|---|---|---|---|
-| arm 5 vs arm 1 | 41.3% | 45.9% | 53.2% | **59.8%** | 50.1% |
-| arm 5 fed the counter, vs arm 1 | 39.4% | 45.2% | 54.0% | 57.6% | 49.1% |
-| arm 5 fed nothing, vs arm 1 | 34.9% | 40.6% | 45.9% | 55.5% | 44.2% |
-
-- **Seed 4 keeps the oracle lead to 20k** (59.8%; 61.4% at 10k).
-- **Both seed 4 arms improved a lot from 16k to 20k:** arm 1's 20k checkpoint beats its 16k one 71.9%, and arm 5's 64.9%.
-- **Fed nothing, seed 4's arm 5 still beats arm 1** (55.5%), so part of its 20k edge is general strength.
-- **Across four seeds, arm 5 vs arm 1 at 20k averages 50.1%: level.** It is ahead in two seeds and behind in two, after leading in every seed at 10k. Seed 3's arm 5 is still training.
+- **Arm 5 keeps its lead to 20k:** 59.8% vs arm 1 (61.4% at 10k). Fed the counter it wins 57.6%; fed nothing, 55.5%, so part of the edge is general strength.
+- **Both arms improved a lot from 16k to 20k:** arm 1's 20k checkpoint beats its 16k one 71.9%, and arm 5's 64.9%.
 
 ## Caveats
 
-- **Seeds:** two seeds (0 and 1) for arms 1, 3 and 5; arm 4 has seed 1 only. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).
-- **Convergence:** the runs are not converged.
+- **Seeds:** five seeds for arms 1, 3 and 5; arm 4 has seed 1 only, to 10k. Arm 1 seed 0 used 12 workers × 32 games instead of 16 × 24 (the same 384 games per iteration).
+- **Game seeds on resumed runs:** `train_many.sh` passed `--seed 0` by default, and an explicit flag overrides the saved config on `--resume`. So seed 1 from 10k to 20k, and parts of seed 2, drew their games from seed 0's base. Their weights, opponent pools and RNG state were separate. Seeds 3 and 4 passed their own `--seed` on every resume.
+- **Convergence:** the runs are not converged at 20k.
 - **Probe opponents:** the oracle probe plays against the unchanged checkpoint, so it measures reliance, not absolute strength.
