@@ -34,8 +34,15 @@ Team: Jack Wen, Yulin Xue, Chongwei Ma. CS 5180, Northeastern (Seattle). Final: 
   - an action set that changes every decision;
   - sparse terminal reward;
   - games of roughly 100–300 decisions.
-- **Top competition teams** trained actor-critic self-play on observable facts only, with no explicit
-  belief about the opponent. That's the gap this project tests.
+- **Top competition teams** (from their public writeups) trained actor-critic self-play, and most gave
+  the agent some information about the opponent's hidden cards:
+  - several fed a hand-written tracker of the opponent's revealed cards (close to arm 4);
+  - one fed a Bayesian estimate of the opponent's hand, worth +4.9 points [+2.7, +7.1] over public counts
+    only;
+  - several gave the true opponent hand to the critic during training only (arm 5b).
+
+  None measured the upper bound: what the true hand is worth to the policy. That's the gap this project
+  tests.
 - **Decks:**
   - Dragapult ex mirror (the main study);
   - Mega Absol Box mirror (Rob van de Vijver's list, 7th at the Nice Regional on 2026-10-17), the
