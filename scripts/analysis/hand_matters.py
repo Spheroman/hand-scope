@@ -9,7 +9,9 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 A5, A1, A3 = "runs/absol/arm5-it8000.pt", "runs/absol/arm1-it8000.pt", "runs/absol/arm3-it8000.pt"  # pool snapshots copied from Explorer
+A5, A1, A3 = (os.environ.get(k, v) for k, v in (("A5", A5), ("A1", A1), ("A3", A3)))  # override, e.g. the 10k checkpoints
 # Usage: HAND_SCOPE_DECK=absol uv run python scripts/analysis/hand_matters.py GAMES WORKERS EXAMPLES.json
+# Other checkpoints: A5=... A1=... A3=... (env vars). WORKERS=1 runs in-process.
 
 
 def label(obs, o, names):
@@ -112,8 +114,11 @@ def work(games):
 
 if __name__ == "__main__":
     n, w = int(sys.argv[1]), int(sys.argv[2])
-    with ProcessPoolExecutor(w) as ex:
-        parts = list(ex.map(work, [list(range(k, n, w)) for k in range(w)]))
+    if w == 1:  # in-process, no process pool
+        parts = [work(list(range(n)))]
+    else:
+        with ProcessPoolExecutor(w) as ex:
+            parts = list(ex.map(work, [list(range(k, n, w)) for k in range(w)]))
     rows = [r for p in parts for r in p[0]]; examples = [e for p in parts for e in p[1]]
     m = [r for r in rows if r["matters"]]
     print(f"decisions {len(rows)}; hand changes arm 5's move at {len(m)} ({len(m) / len(rows):.1%})")

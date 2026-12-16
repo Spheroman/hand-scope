@@ -1,0 +1,2 @@
+ppo:results/absol-long/models/arm1-s0-it20000.pt turns 8597 mean new cards in turn 1.59 corr(new,bits) 0.29 slope 1.47 bits/card corr(new,dec) 0.30
+  new cards -> mean bits: 0:11.9(n=3952) 1:22.4(n=1947) 2:26.9(n=1032) 3:29.3(n=455) 4:31.6(n=113) 5:20.0(n=115) 6:17.8(n=232) 7:21.0(n=289) 8:23.3(n=462)

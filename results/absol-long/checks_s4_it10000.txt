@@ -1,0 +1,24 @@
+== seed 4 matrix at 10000 (arms 1, 3, 5)
+arm1     vs heuristic_absol: 83.5% [81.8%, 85.1%]
+arm3     vs heuristic_absol: 84.1% [82.4%, 85.6%]
+arm5     vs heuristic_absol: 82.7% [81.0%, 84.3%]
+arm1     vs arm3    : 41.0% [38.9%, 43.2%]
+arm1     vs arm5    : 38.6% [36.5%, 40.8%]
+arm3     vs arm5    : 46.5% [44.3%, 48.6%]
+mean vs the other arms: {'arm1': '39.8%', 'arm3': '52.7%', 'arm5': '57.5%'}
+== s4 arm 5 at 10000, oracle probe vs itself
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+constant  probed side wins  40.4%  [38.3%, 42.6%]  n=2000  greedy move changed in 7.47% of 149620 choices
+counter   probed side wins  47.5%  [45.3%, 49.7%]  n=2000  greedy move changed in 4.73% of 152088 choices
+shuffled  probed side wins  39.2%  [37.1%, 41.4%]  n=2000  greedy move changed in 9.21% of 149491 choices
+== s4 arm 5 at 10000 vs arm 1 at 10000, by arm 5's input
+same      probed side wins  61.3%  [59.1%, 63.4%]  n=2000
+belief    probed side wins  58.4%  [56.2%, 60.5%]  n=2000  greedy move changed in 4.29% of 152216 choices
+counter   probed side wins  58.3%  [56.1%, 60.4%]  n=2000  greedy move changed in 4.34% of 153863 choices
+constant  probed side wins  50.1%  [47.9%, 52.3%]  n=2000  greedy move changed in 8.43% of 155299 choices
+== s4: arm 3 at 10000, belief replaced, vs the unchanged arm 3
+same      probed side wins  50.0%  [47.8%, 52.2%]  n=2000
+constant  probed side wins  48.4%  [46.2%, 50.6%]  n=2000  greedy move changed in 5.21% of 147774 choices
+counter   probed side wins  50.5%  [48.3%, 52.7%]  n=2000  greedy move changed in 2.38% of 149703 choices
+oracle    probed side wins  50.2%  [48.1%, 52.4%]  n=2000  greedy move changed in 3.91% of 148846 choices
+shuffled  probed side wins  46.2%  [44.0%, 48.4%]  n=2000  greedy move changed in 6.92% of 148303 choices

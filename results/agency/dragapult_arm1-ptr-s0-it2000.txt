@@ -1,0 +1,3 @@
+games per deck: 1000; agents: {'dragapult': 'ppo:results/arm1-ptr-s0/final.pt'}
+deck                 n_main            n_all              dec             bits  decisions   turns
+dragapult      9.34 ±  0.04     6.31 ±  0.02    11.57 ±  0.13    26.50 ±  0.34     204222   17658

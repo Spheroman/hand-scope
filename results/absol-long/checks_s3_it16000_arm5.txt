@@ -1,0 +1,5 @@
+== s3: arm 5 at 16000, belief replaced, vs arm 1 at 16000
+same      probed side wins  56.4%  [54.2%, 58.5%]  n=2000
+constant  probed side wins  49.0%  [46.8%, 51.2%]  n=2000  greedy move changed in 6.17% of 146731 choices
+counter   probed side wins  53.8%  [51.6%, 56.0%]  n=2000  greedy move changed in 3.89% of 147726 choices
+shuffled  probed side wins  47.6%  [45.4%, 49.8%]  n=2000  greedy move changed in 7.59% of 145926 choices

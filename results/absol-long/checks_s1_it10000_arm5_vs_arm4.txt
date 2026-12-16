@@ -1,0 +1,4 @@
+== s1: arm 5 at 10000, its input replaced, vs arm 4 (card counter) at 10000
+counter   probed side wins  60.1%  [58.9%, 61.4%]  n=6000  greedy move changed in 4.73% of 458980 choices
+same      probed side wins  63.4%  [62.2%, 64.6%]  n=6000
+constant  probed side wins  57.1%  [55.9%, 58.4%]  n=6000  greedy move changed in 7.53% of 458899 choices
