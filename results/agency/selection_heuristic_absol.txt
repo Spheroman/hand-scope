@@ -1,0 +1,2 @@
+heuristic_absol turns 11304 mean new cards in turn 1.81 corr(new,bits) 0.21 slope 1.02 bits/card corr(new,dec) 0.22
+  new cards -> mean bits: 0:14.6(n=3751) 1:22.0(n=2992) 2:27.3(n=2226) 3:29.0(n=857) 4:23.9(n=60) 5:18.3(n=134) 6:19.7(n=291) 7:20.8(n=391) 8:23.4(n=602)

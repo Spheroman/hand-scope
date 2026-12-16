@@ -57,3 +57,22 @@ HAND_SCOPE_DECK=absol AGENCY_AGENT=absol=ppo:results/absol-long/models/arm1-s0-i
 HAND_SCOPE_DECK=dragapult AGENCY_AGENT=dragapult=ppo:results/drag-long/models/arm1-s0-it10000.pt \
     uv run python scripts/analysis/agency.py 1000 1 > results/agency/dragapult_arm1-s0-it10000.txt
 ```
+
+## Card selection vs agency within a deck
+
+Ray Chen's claim: all else equal, more card selection gives more agency. `scripts/analysis/agency_selection.py`
+checks it turn by turn: on each of a player's own turns, the cards that entered the hand during the turn
+(draw and search effects, not the start-of-turn draw) against that turn's bits of choice.
+
+| agents | deck | new cards per turn | corr(new cards, bits) | bits per extra card | bits on turns with 0 new cards |
+|---|---|---|---|---|---|
+| heuristics, 1000 games | Absol | 1.81 | 0.21 | 1.02 | 14.6 (n = 3751) |
+| | Dragapult | 4.11 | 0.65 | 2.88 | 6.9 (n = 2064) |
+| arm 1, 500 games | Absol, seed 0 at 20k | 1.59 | 0.29 | 1.47 | 11.9 (n = 3952) |
+| | Dragapult, seed 0 at 10k | 5.09 | 0.57 | 2.72 | 12.4 (n = 820) |
+
+- Within Dragapult, turns with more card selection have clearly more choice (about 3 bits per extra card).
+  Within Absol the link is weak, and Absol's rare 5+ card turns have fewer bits than its 1 to 3 card turns.
+- On turns with no card selection, Absol has as much choice as Dragapult (arm 1) or more (heuristics). So
+  Dragapult's higher agency comes from its card selection, which fits Ray's account.
+- Correlation, not causation: turns with no new cards are a selected set (early, late or short turns).
