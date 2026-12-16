@@ -189,7 +189,9 @@ class ScenarioGame:
 
     def __init__(self, scenario):
 
+        self.native = False
         self.search = Search()
+        self.supports_hidden_state = self.search.native
         current = scenario["current"]
 
         try:
@@ -238,6 +240,14 @@ class ScenarioGame:
         if self.search is not None:
             self.search.close()
             self.search = None
+
+    def zone(self, player, zone):
+        if not self.supports_hidden_state:
+            raise RuntimeError(
+                "Hidden state access requires native engine support"
+            )
+
+        return self.search.zone(self.sid, player, zone)
 
     def __enter__(self):
         return self
@@ -336,11 +346,6 @@ def play_scenario(scenario, agents, max_decisions=10000):
             action = agents[seat](g.obs)
             g.select(action)
             steps += 1
-
-        save_data(
-            g.obs,
-            "scenarios/debug/terminal_obs.json",
-        )
 
         return {
             "result": g.result,

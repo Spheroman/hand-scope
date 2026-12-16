@@ -19,7 +19,13 @@ import torch
 
 from hand_scope.competency import lost_by_deck_out
 from hand_scope.rl import model as M
-from hand_scope.rl.play import GameSpec, Neural, Scripted, play_games, trajectories_to_arrays
+from hand_scope.rl.play import (
+    GameSpec,
+    Neural,
+    Scripted,
+    play_games,
+    trajectories_to_arrays,
+)
 
 CURRENT = "current"
 SELF = "self"  # opponent key: the current policy, both seats recorded
@@ -28,14 +34,15 @@ SELF = "self"  # opponent key: the current policy, both seats recorded
 @dataclass
 class RolloutGame:
     seed: int | None
-    seat: int      # the learner's seat
+    seat: int  # the learner's seat
     opponent: str  # SELF or a pool checkpoint path
+    scenario_path: str | None = None  # play scenario
 
 
 @dataclass
 class EvalGame:
     seed: int | None
-    seat: int        # the policy's seat
+    seat: int  # the policy's seat
     agent_seed: int  # seed for the scripted opponent
 
 
@@ -49,7 +56,9 @@ class _Worker:
     def __init__(self, cfg: dict):
         torch.set_num_threads(1)
         self.model = M.PolicyNet(M.ModelConfig(**cfg)).eval()
-        self.labels = self.model.cfg.belief in M.BELIEF_LEARNED  # record belief targets for the learner
+        self.labels = (
+            self.model.cfg.belief in M.BELIEF_LEARNED
+        )  # record belief targets for the learner
         self.pool: OrderedDict[str, M.PolicyNet] = OrderedDict()
 
     def _load_current(self, weights: bytes) -> None:
@@ -74,8 +83,19 @@ class _Worker:
             else:
                 models[gm.opponent] = self._opponent(gm.opponent)
                 opp = Neural(gm.opponent)
-            specs.append(GameSpec((me, opp) if gm.seat == 0 else (opp, me), seed=gm.seed))
-        results = play_games(specs, models, generator=torch.Generator().manual_seed(gen_seed), labels=self.labels)
+            specs.append(
+                GameSpec(
+                    (me, opp) if gm.seat == 0 else (opp, me),
+                    seed=gm.seed,
+                    scenario_path=gm.scenario_path,
+                )
+            )
+        results = play_games(
+            specs,
+            models,
+            generator=torch.Generator().manual_seed(gen_seed),
+            labels=self.labels,
+        )
         outcomes = []
         for gm, r in zip(games, results):
             score = 0.5 if r.result == 2 else float(r.result == gm.seat)
@@ -83,7 +103,9 @@ class _Worker:
         data = trajectories_to_arrays([t for r in results for t in r.trajs.values()])
         return {"data": data, "outcomes": outcomes}
 
-    def evaluate(self, weights: bytes, opponent: str, games: list[EvalGame]) -> list[tuple[float, bool]]:
+    def evaluate(
+        self, weights: bytes, opponent: str, games: list[EvalGame]
+    ) -> list[tuple[float, bool]]:
         """(score, lost by deck-out) per game."""
         from hand_scope.baselines import decks, registry
 
@@ -92,11 +114,20 @@ class _Worker:
         specs = []
         for gm in games:
             me, opp = Neural(CURRENT), Scripted(factory(deck, seed=gm.agent_seed))
-            specs.append(GameSpec((me, opp) if gm.seat == 0 else (opp, me), seed=gm.seed))
+            specs.append(
+                GameSpec(
+                    (me, opp) if gm.seat == 0 else (opp, me),
+                    seed=gm.seed
+                )
+            )
         results = play_games(specs, {CURRENT: self.model}, greedy=True)
-        return [(0.5 if r.result == 2 else float(r.result == gm.seat),
-                 lost_by_deck_out(r.result, gm.seat, r.deck_counts[gm.seat]))
-                for gm, r in zip(games, results)]
+        return [
+            (
+                0.5 if r.result == 2 else float(r.result == gm.seat),
+                lost_by_deck_out(r.result, gm.seat, r.deck_counts[gm.seat]),
+            )
+            for gm, r in zip(games, results)
+        ]
 
 
 def _main(conn, cfg: dict) -> None:

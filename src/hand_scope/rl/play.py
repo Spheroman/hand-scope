@@ -97,15 +97,36 @@ class SeatView:
         if self.tracker is not None:
             self.tracker.observe(obs)
 
-    def pending(self, obs: dict, picks: list[int], deck: list[int], opp_deck: list[int],
-                frame: dict | None = None) -> tuple[str, object]:
-        """`frame`: the decision's full-information frame, required for oracle models
-        (except "oracle_value" at play time, whose value head then gets zeros)."""
+    def pending(
+        self,
+        obs: dict,
+        picks: list[int],
+        deck: list[int],
+        opp_deck: list[int],
+        frame: dict | None = None,
+        truth: np.ndarray | None = None,
+    ) -> tuple[str, object]:
+
         kind, what = _pending(obs, picks, deck, self.history)
+
         if kind == "choose" and self.counter:
-            what.belief_input = B.counter_prior(obs, obs["current"]["yourIndex"], opp_deck, known=self.tracker.vector())
-        if kind == "choose" and self.oracle and frame is not None:
-            what.belief_input = B.labels(frame, obs["current"]["yourIndex"]).astype(np.float32)
+            what.belief_input = B.counter_prior(
+                obs,
+                obs["current"]["yourIndex"],
+                opp_deck,
+                known=self.tracker.vector(),
+            )
+
+        if kind == "choose" and self.oracle:
+            if truth is not None:
+                what.belief_input = truth.astype(np.float32)
+
+            elif frame is not None:
+                what.belief_input = B.labels(
+                    frame,
+                    obs["current"]["yourIndex"],
+                ).astype(np.float32)
+
         return kind, what
 
     def priors(self, obs: dict, opp_deck: list[int]) -> tuple[np.ndarray, np.ndarray]:
@@ -197,39 +218,84 @@ class _Live:
 
     def advance(self) -> None:
         """Play until a neural seat needs the network, or the game ends."""
+
         g = self.game
+
         while not g.done and self.decisions < MAX_DECISIONS:
+
             seat = self.seats[g.to_move]
+
             if isinstance(seat, Scripted):
                 g.select(seat.agent(g.obs))
                 self.decisions += 1
                 continue
+
             view = self.views[g.to_move]
-            if self.observed.get(g.to_move) != self.decisions:  # once per observation, not per pick
+
+            # Observe once per engine decision.
+            if self.observed.get(g.to_move) != self.decisions:
+
                 self.observed[g.to_move] = self.decisions
-                self.frame = self.truth = None
+
+                # Never reuse another decision's hidden information.
+                self.frame = None
+                self.truth = None
+
                 if g.native:
                     view.observe_game(g)
+
                     if view.oracle:
                         self.truth = game_labels(g, g.to_move)
+
                 else:
                     view.observe(g.obs)
+
                     if view.oracle:
-                        self.frame = g.current_frame()
-                        assert self.frame["current"]["yourIndex"] == g.to_move, "frame out of step with the game"
+
+                        # ScenarioGame with live hidden-state access.
+                        if getattr(g, "supports_hidden_state", False):
+                            self.truth = game_labels(g, g.to_move)
+
+                        # Original full-game JSON path.
+                        else:
+                            self.frame = g.current_frame()
+
+                            assert (
+                                self.frame["current"]["yourIndex"]
+                                == g.to_move
+                            ), "frame out of step with the game"
+
             if g.native:
-                kind, what = view.pending_game(g, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move], self.truth)
+                kind, what = view.pending_game(
+                    g,
+                    self.picks,
+                    self.decks[g.to_move],
+                    self.decks[1 - g.to_move],
+                    self.truth,
+                )
+
             else:
-                kind, what = view.pending(g.obs, self.picks, self.decks[g.to_move], self.decks[1 - g.to_move], self.frame)
+                kind, what = view.pending(
+                    g.obs,
+                    self.picks,
+                    self.decks[g.to_move],
+                    self.decks[1 - g.to_move],
+                    frame=self.frame,
+                    truth=self.truth,
+                )
+
             if kind == "submit":
                 g.select(list(what))
                 self.picks = []
                 self.decisions += 1
+
             elif kind == "forced":
                 self.picks.append(what)
+
             else:
                 self.enc = what
                 return
+
         self.enc = None
 
     @property
@@ -242,6 +308,7 @@ class GameSpec:
     seats: tuple[Seat, Seat]
     seed: int | None = None
     decks: tuple[list[int], list[int]] = (DECK, DECK)
+    scenario_path: str | None = None
 
 
 @dataclass
@@ -268,12 +335,73 @@ def play_games(
     is_greedy = greedy if callable(greedy) else (lambda _k: greedy)
     live = []
     for spec in specs:
-        lv = _Live(Game(*spec.decks, seed=spec.seed, native=native), spec.seats, spec.decks)
+        scenario = None
+
+        if spec.scenario_path is not None:
+            if labels:
+                raise NotImplementedError(
+                    "Scenario training does not support belief labels yet"
+                )
+
+            from hand_scope.scenario import (
+                ScenarioGame,
+                load_data,
+            )
+
+            scenario = load_data(spec.scenario_path)
+
+            decks = tuple(scenario["decks"])
+
+            if any(sorted(d) != sorted(DECK) for d in decks):
+                raise ValueError(
+                    f"Scenario deck mismatch: {spec.scenario_path}"
+                )
+
+            game = ScenarioGame(scenario)
+
+            requires_oracle = any(
+                isinstance(seat, Neural)
+                and models[seat.key].cfg.belief in (
+                    "oracle",
+                    "oracle_value",
+                )
+                for seat in spec.seats
+            )
+
+            if requires_oracle and not game.supports_hidden_state:
+                game.close()
+
+                raise RuntimeError(
+                    "Oracle scenario evaluation requires "
+                    "native hidden-state access"
+            )
+
+        else:
+            decks = spec.decks
+
+            game = Game(
+                *decks,
+                seed=spec.seed,
+                native=native,
+            )
+
+        lv = _Live(game, spec.seats, decks)
+
         for s, seat in enumerate(spec.seats):
             if isinstance(seat, Neural):
+
                 if seat.record:
                     lv.trajs[s] = Trajectory()
-                lv.views[s] = SeatView(models[seat.key], tracker=labels and seat.record)
+
+                lv.views[s] = SeatView(
+                    models[seat.key],
+                    tracker=labels and seat.record,
+                )
+
+                if scenario is not None:
+                    for obs in scenario["history"][s]:
+                        lv.views[s].observe(obs)
+
         lv.advance()
         live.append(lv)
 
