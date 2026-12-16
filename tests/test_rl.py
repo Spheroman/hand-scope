@@ -188,7 +188,10 @@ def test_recorded_game_for_viewer():
     # Same game number, same game.
     assert play("heuristic_v5", "random", 3)["frames"][-1] == g["frames"][-1]
     assert pick_variety([g])
-    template = (Path(__file__).resolve().parents[1] / "viewer" / "viewer.html").read_text()
+    template = (
+        Path(__file__).resolve().parents[1]
+        / "viewer" / "viewer.html"
+    ).read_text(encoding="utf-8")
     assert '<script id="embedded-games" type="application/json">null</script>' in template
 
 

@@ -20,6 +20,15 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+
+# Windows: register MSYS2 runtime DLL directory.
+_msys2_dll_handle = None
+
+if os.name == "nt":
+    _msys2_runtime = r"C:\msys64\ucrt64\bin"
+    if os.path.isdir(_msys2_runtime):
+        _msys2_dll_handle = os.add_dll_directory(_msys2_runtime)
+
 import platform
 import shutil
 from dataclasses import dataclass, field

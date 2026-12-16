@@ -90,6 +90,11 @@ class TrainConfig:
     device: str = "auto"
     model: M.ModelConfig = field(default_factory=M.ModelConfig)
     ppo: PPOConfig = field(default_factory=PPOConfig)
+    scenario_dir: str = ""
+
+    opponent_mode: str = "pfsp"
+    opponent_dir: str = ""
+    opponent_update_every: int = 10
 
     @staticmethod
     def from_dict(d: dict) -> TrainConfig:
@@ -135,6 +140,7 @@ class Trainer:
         self.pool: list[dict] = []  # {"path", "iteration", "score": learner win-rate EMA}
         self._ready = None  # a collected rollout waiting for its update
         self.aux = None  # (Flat, targets): harvested positions for the imitation loss
+        self.rng = np.random.default_rng(cfg.seed)
 
         if not fresh:
             ck = torch.load(latest, map_location=self.device, weights_only=False)
@@ -161,6 +167,67 @@ class Trainer:
             self.aux = (Flat.stack(encs), targets)
             self.log(f"imitation: {len(targets)} harvested positions from {len(games)} games, coef {cfg.aux_coef}")
 
+        self.progressive_opponents = {}
+
+        if cfg.opponent_mode not in ("pfsp", "progressive"):
+            raise ValueError(
+                f"Unknown opponent mode: {cfg.opponent_mode}"
+            )
+
+        if cfg.opponent_mode == "progressive":
+            if not cfg.opponent_dir:
+                raise ValueError("opponent_dir is required")
+
+            if cfg.opponent_update_every <= 0:
+                raise ValueError(
+                    "opponent_update_every must be positive"
+                )
+
+            if cfg.self_play != 0:
+                raise ValueError(
+                    "Progressive mode requires self_play=0"
+                )
+
+            opponent_dir = Path(cfg.opponent_dir)
+
+            for iteration in range(
+                0, cfg.iterations, cfg.opponent_update_every
+            ):
+                path = (
+                    opponent_dir / f"it{iteration:05d}.pt"
+                ).resolve()
+
+                if not path.is_file():
+                    raise FileNotFoundError(
+                        f"Missing opponent checkpoint: {path}"
+                    )
+
+                self.progressive_opponents[iteration] = str(path)
+
+            self.log(
+                f"Progressive opponents: "
+                f"{len(self.progressive_opponents)} checkpoints, "
+                f"update every {cfg.opponent_update_every} iterations"
+            )
+
+        self.scenario_paths = []
+
+        if cfg.scenario_dir:
+            self.scenario_paths = sorted(
+                str(p.resolve())
+                for p in Path(cfg.scenario_dir).glob("*.json*")
+                if p.is_file()
+            )
+
+            if not self.scenario_paths:
+                raise ValueError(
+                    f"No scenarios found in {cfg.scenario_dir}"
+                )
+
+            self.log(
+                f"Endgame training: "
+                f"{len(self.scenario_paths)} scenarios"
+            )
     # -- pool --------------------------------------------------------------
 
     def _snapshot(self) -> None:
@@ -169,24 +236,96 @@ class Trainer:
         self.pool.append({"path": str(path), "iteration": self.iteration, "score": 0.5})
 
     def _sample_opponents(self, n: int) -> list[str]:
-        scores = np.array([p["score"] for p in self.pool])
-        w = (1 - scores) ** self.cfg.pfsp_power + 1e-3
-        picks = self.rng.choice(len(self.pool), size=n, p=w / w.sum())
-        selfplay = self.rng.random(n) < self.cfg.self_play
-        return [SELF if s else self.pool[i]["path"] for i, s in zip(picks, selfplay)]
+        if self.cfg.opponent_mode == "progressive":
+            interval = self.cfg.opponent_update_every
+
+            rollout_iteration = self._round
+
+            opponent_iteration = (
+                (rollout_iteration - 1) // interval
+            ) * interval
+
+            path = self.progressive_opponents[
+                opponent_iteration
+            ]
+
+            return [path] * n
+
+        scores = np.array(
+            [p["score"] for p in self.pool]
+        )
+
+        w = (
+            (1 - scores) ** self.cfg.pfsp_power
+            + 1e-3
+        )
+
+        picks = self.rng.choice(
+            len(self.pool),
+            size=n,
+            p=w / w.sum(),
+        )
+
+        selfplay = (
+            self.rng.random(n) < self.cfg.self_play
+        )
+
+        return [
+            SELF if s else self.pool[i]["path"]
+            for i, s in zip(picks, selfplay)
+        ]
 
     # -- one iteration -----------------------------------------------------
 
     def _submit_rollout(self) -> None:
         cfg = self.cfg
         n = cfg.workers * cfg.games_per_worker
-        self._round = getattr(self, "_round", self.iteration) + 1
-        base = (cfg.seed + 1) * 10**12 + self._round * 10**5  # disjoint from eval seeds (0..)
-        games = [RolloutGame(base + i // 2 if self.seeded else None, i % 2, opp)
-                 for i, opp in enumerate(self._sample_opponents(n))]
+
+        self._round = getattr(
+            self, "_round", self.iteration
+        ) + 1
+
+        base = (
+            (cfg.seed + 1) * 10**12
+            + self._round * 10**5
+        )
+
+        games = []
+
+        for i, opp in enumerate(
+            self._sample_opponents(n)
+        ):
+            scenario_path = None
+
+            if self.scenario_paths:
+                idx = int(
+                    self.rng.integers(
+                        len(self.scenario_paths)
+                    )
+                )
+                scenario_path = self.scenario_paths[idx]
+
+            games.append(
+                RolloutGame(
+                    seed=base + i // 2 if self.seeded else None,
+                    seat=i % 2,
+                    opponent=opp,
+                    scenario_path=scenario_path,
+                )
+            )
+
         gen_base = int(self.rng.integers(2**62))
         weights = weights_bytes(self.model)
-        self.workers.submit("rollout", [(weights, chunk, gen_base + k) for k, chunk in enumerate(_chunks(games, cfg.workers))])
+
+        self.workers.submit(
+            "rollout",
+            [
+                (weights, chunk, gen_base + k)
+                for k, chunk in enumerate(
+                    _chunks(games, cfg.workers)
+                )
+            ],
+        )
 
     def _collect_rollout(self) -> tuple[dict, list[tuple[str, float, int]]]:
         results = self.workers.collect()
@@ -208,12 +347,20 @@ class Trainer:
             if opp in by_path:
                 p = by_path[opp]
                 p["score"] += self.cfg.pool_ema * (score - p["score"])
-        newest = self.pool[-1]["path"]
+        if self.cfg.opponent_mode == "progressive":
+            newest = outcomes[0][0]
+        else:
+            newest = self.pool[-1]["path"]
         vs_newest = [s for opp, s, _ in outcomes if opp == newest]
         return {
             "train_winrate_pool": float(np.mean(vs_pool)) if vs_pool else None,
             "train_winrate_newest": float(np.mean(vs_newest)) if vs_newest else None,
             "game_decisions": float(np.mean([d for _, _, d in outcomes])),
+            "progressive_opponent": (
+                Path(newest).stem
+                if self.cfg.opponent_mode == "progressive"
+                else None
+            ),
         }
 
     def evaluate(self) -> dict:
@@ -335,7 +482,12 @@ def format_step(m: dict) -> str:
                f"with history {m['belief_prior_hist_loss']:.4f})"
                if m.get("belief_loss") is not None else "")
             + (f"  aux {m['aux_loss']:.3f} acc {m['aux_acc']:.2f}" if m.get("aux_loss") is not None else "")
-            + (f"  gpu {m['gpu_mem_gib']:.1f}G" if m.get("gpu_mem_gib") is not None else ""))
+            + (f"  gpu {m['gpu_mem_gib']:.1f}G" if m.get("gpu_mem_gib") is not None else "")
+            + (
+                f" opp {m['progressive_opponent']}"
+                if m.get("progressive_opponent")
+                else ""
+            ))
 
 
 def format_eval(m: dict) -> str:
