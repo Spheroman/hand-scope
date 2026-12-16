@@ -1,0 +1,3 @@
+games per deck: 1000; agents: {'dragapult': 'ppo:results/drag-long/models/arm1-s0-it10000.pt'}
+deck                 n_main            n_all              dec             bits  decisions   turns
+dragapult      8.83 ±  0.04     6.08 ±  0.02    11.54 ±  0.13    26.07 ±  0.32     216122   18721

@@ -1,0 +1,3 @@
+games per deck: 1000; agents: {'absol': 'ppo:results/absol-long/models/arm1-s0-it20000.pt'}
+deck                 n_main            n_all              dec             bits  decisions   turns
+absol          8.34 ±  0.04     6.91 ±  0.03     5.30 ±  0.06    14.06 ±  0.16     124863   23581

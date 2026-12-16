@@ -1,0 +1,4 @@
+games per deck: 2000; agents: {'absol': 'heuristic_absol', 'dragapult': 'heuristic_v5'}
+deck                 n_main            n_all              dec             bits  decisions   turns
+absol          7.04 ±  0.02     6.31 ±  0.02     6.07 ±  0.05    15.33 ±  0.13     199987   32923
+dragapult      7.82 ±  0.03     5.68 ±  0.02     8.75 ±  0.08    19.24 ±  0.19     308159   35207

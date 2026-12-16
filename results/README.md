@@ -22,6 +22,7 @@
 | `absol-opttok/` | Absol: the belief fed into every option token |
 | `absol-long/` | Absol: training to 20k on five seeds, matched-iteration matrices, oracle reliance over training, arm 3 probes, arm 5 with public beliefs |
 | `mistakes/` | the human-flagged policy habits, played out against an alternative |
+| `agency/` | agency per deck: legal options per decision and per turn, Dragapult vs Absol mirrors |
 
 
 ## `legacy/`: not part of the experiment
