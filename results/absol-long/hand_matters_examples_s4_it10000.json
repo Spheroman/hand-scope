@@ -1,0 +1,458 @@
+[
+ {
+  "game": 1,
+  "turn": 9,
+  "opp_hand": [
+   "Basic {D} Energy",
+   "Basic {D} Energy",
+   "Basic {D} Energy",
+   "Energy Switch",
+   "Latias ex",
+   "Munkidori",
+   "Pok\u00e9gear 3.0",
+   "Pok\u00e9gear 3.0",
+   "Special Red Card",
+   "Team Rocket's Transceiver"
+  ],
+  "arm3_hand_top": [
+   [
+    "Boss's Orders",
+    0.86
+   ],
+   [
+    "Energy Switch",
+    0.7
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.69
+   ],
+   [
+    "Special Red Card",
+    0.65
+   ],
+   [
+    "Basic {D} Energy",
+    0.61
+   ],
+   [
+    "Jumbo Ice Cream",
+    0.53
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Special Red Card",
+    1.0
+   ],
+   [
+    "Boss's Orders",
+    0.64
+   ],
+   [
+    "Team Rocket's Transceiver",
+    0.64
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.64
+   ],
+   [
+    "Energy Switch",
+    0.53
+   ],
+   [
+    "Munkidori",
+    0.53
+   ]
+  ],
+  "moves": {
+   "true": "end turn",
+   "none": "attach Basic {P} Energy to Munkidori",
+   "counter": "end turn",
+   "arm3": "end turn"
+  },
+  "p_true_move": {
+   "true": 0.64,
+   "none": 0.34,
+   "counter": 0.71,
+   "arm3": 0.72
+  }
+ },
+ {
+  "game": 2,
+  "turn": 2,
+  "opp_hand": [
+   "Boss's Orders",
+   "Cornerstone Mask Ogerpon ex",
+   "Energy Switch",
+   "Energy Switch",
+   "Jumbo Ice Cream",
+   "Team Rocket's Petrel"
+  ],
+  "arm3_hand_top": [
+   [
+    "Team Rocket's Petrel",
+    1.0
+   ],
+   [
+    "Boss's Orders",
+    0.47
+   ],
+   [
+    "Lillie's Determination",
+    0.4
+   ],
+   [
+    "Energy Switch",
+    0.39
+   ],
+   [
+    "Special Red Card",
+    0.39
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.37
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Team Rocket's Petrel",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    0.55
+   ],
+   [
+    "Munkidori",
+    0.32
+   ],
+   [
+    "Boss's Orders",
+    0.32
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.32
+   ],
+   [
+    "Energy Switch",
+    0.25
+   ]
+  ],
+  "moves": {
+   "true": "?",
+   "none": "?",
+   "counter": "?",
+   "arm3": "?"
+  },
+  "p_true_move": {
+   "true": 0.32,
+   "none": 0.29,
+   "counter": 0.3,
+   "arm3": 0.31
+  }
+ },
+ {
+  "game": 2,
+  "turn": 6,
+  "opp_hand": [
+   "Cornerstone Mask Ogerpon ex",
+   "Energy Switch",
+   "Energy Switch",
+   "Jumbo Ice Cream",
+   "Pok\u00e9gear 3.0"
+  ],
+  "arm3_hand_top": [
+   [
+    "Energy Switch",
+    1.0
+   ],
+   [
+    "Cornerstone Mask Ogerpon ex",
+    0.99
+   ],
+   [
+    "Jumbo Ice Cream",
+    0.98
+   ],
+   [
+    "Special Red Card",
+    0.14
+   ],
+   [
+    "Boss's Orders",
+    0.13
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.11
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Energy Switch",
+    1.0
+   ],
+   [
+    "Cornerstone Mask Ogerpon ex",
+    1.0
+   ],
+   [
+    "Jumbo Ice Cream",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    0.12
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.1
+   ],
+   [
+    "Lillie's Determination",
+    0.08
+   ]
+  ],
+  "moves": {
+   "true": "play Team Rocket's Petrel",
+   "none": "play Boss's Orders",
+   "counter": "play Boss's Orders",
+   "arm3": "attack (995)"
+  },
+  "p_true_move": {
+   "true": 0.22,
+   "none": 0.1,
+   "counter": 0.11,
+   "arm3": 0.17
+  }
+ },
+ {
+  "game": 2,
+  "turn": 8,
+  "opp_hand": [
+   "Basic {D} Energy",
+   "Cornerstone Mask Ogerpon ex",
+   "Jumbo Ice Cream",
+   "Psyduck",
+   "Team Rocket's Transceiver"
+  ],
+  "arm3_hand_top": [
+   [
+    "Cornerstone Mask Ogerpon ex",
+    0.99
+   ],
+   [
+    "Jumbo Ice Cream",
+    0.87
+   ],
+   [
+    "Special Red Card",
+    0.32
+   ],
+   [
+    "Munkidori",
+    0.28
+   ],
+   [
+    "Boss's Orders",
+    0.28
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.27
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Cornerstone Mask Ogerpon ex",
+    1.0
+   ],
+   [
+    "Jumbo Ice Cream",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    0.35
+   ],
+   [
+    "Special Red Card",
+    0.22
+   ],
+   [
+    "Lillie's Determination",
+    0.22
+   ],
+   [
+    "Boss's Orders",
+    0.22
+   ]
+  ],
+  "moves": {
+   "true": "attack (1453)",
+   "none": "play Pok\u00e9gear 3.0",
+   "counter": "play Pok\u00e9gear 3.0",
+   "arm3": "play Pok\u00e9gear 3.0"
+  },
+  "p_true_move": {
+   "true": 0.56,
+   "none": 0.18,
+   "counter": 0.21,
+   "arm3": 0.18
+  }
+ },
+ {
+  "game": 2,
+  "turn": 8,
+  "opp_hand": [
+   "Basic {D} Energy",
+   "Cornerstone Mask Ogerpon ex",
+   "Jumbo Ice Cream",
+   "Psyduck",
+   "Team Rocket's Transceiver"
+  ],
+  "arm3_hand_top": [
+   [
+    "Cornerstone Mask Ogerpon ex",
+    0.99
+   ],
+   [
+    "Special Red Card",
+    0.37
+   ],
+   [
+    "Boss's Orders",
+    0.36
+   ],
+   [
+    "Munkidori",
+    0.3
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.24
+   ],
+   [
+    "Basic {D} Energy",
+    0.24
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Cornerstone Mask Ogerpon ex",
+    1.0
+   ],
+   [
+    "Jumbo Ice Cream",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    0.35
+   ],
+   [
+    "Special Red Card",
+    0.22
+   ],
+   [
+    "Lillie's Determination",
+    0.22
+   ],
+   [
+    "Boss's Orders",
+    0.22
+   ]
+  ],
+  "moves": {
+   "true": "?",
+   "none": "?",
+   "counter": "?",
+   "arm3": "?"
+  },
+  "p_true_move": {
+   "true": 0.22,
+   "none": 0.19,
+   "counter": 0.28,
+   "arm3": 0.28
+  }
+ },
+ {
+  "game": 3,
+  "turn": 3,
+  "opp_hand": [
+   "Basic {D} Energy",
+   "Cyrano",
+   "Pecharunt ex",
+   "Pok\u00e9gear 3.0",
+   "Team Rocket's Petrel"
+  ],
+  "arm3_hand_top": [
+   [
+    "Basic {D} Energy",
+    0.44
+   ],
+   [
+    "Special Red Card",
+    0.41
+   ],
+   [
+    "Boss's Orders",
+    0.4
+   ],
+   [
+    "Energy Switch",
+    0.39
+   ],
+   [
+    "Munkidori",
+    0.38
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.36
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Boss's Orders",
+    0.39
+   ],
+   [
+    "Team Rocket's Transceiver",
+    0.39
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.39
+   ],
+   [
+    "Energy Switch",
+    0.3
+   ],
+   [
+    "Lillie's Determination",
+    0.3
+   ],
+   [
+    "Team Rocket's Petrel",
+    0.3
+   ]
+  ],
+  "moves": {
+   "true": "?",
+   "none": "?",
+   "counter": "?",
+   "arm3": "?"
+  },
+  "p_true_move": {
+   "true": 0.31,
+   "none": 0.22,
+   "counter": 0.36,
+   "arm3": 0.36
+  }
+ }
+]

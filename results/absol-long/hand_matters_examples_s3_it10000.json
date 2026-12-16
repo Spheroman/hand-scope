@@ -1,0 +1,459 @@
+[
+ {
+  "game": 0,
+  "turn": 2,
+  "opp_hand": [
+   "Basic {D} Energy",
+   "Basic {D} Energy",
+   "Boss's Orders",
+   "Lillie's Determination",
+   "Team Rocket's Petrel",
+   "Team Rocket's Petrel",
+   "Team Rocket's Petrel"
+  ],
+  "arm3_hand_top": [
+   [
+    "Team Rocket's Petrel",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    0.76
+   ],
+   [
+    "Boss's Orders",
+    0.43
+   ],
+   [
+    "Lillie's Determination",
+    0.36
+   ],
+   [
+    "Special Red Card",
+    0.34
+   ],
+   [
+    "Energy Switch",
+    0.34
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Team Rocket's Petrel",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    0.61
+   ],
+   [
+    "Munkidori",
+    0.37
+   ],
+   [
+    "Boss's Orders",
+    0.37
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.37
+   ],
+   [
+    "Energy Switch",
+    0.29
+   ]
+  ],
+  "moves": {
+   "true": "retreat Munkidori",
+   "none": "play Team Rocket's Petrel",
+   "counter": "retreat Munkidori",
+   "arm3": "retreat Munkidori"
+  },
+  "p_true_move": {
+   "true": 0.51,
+   "none": 0.25,
+   "counter": 0.56,
+   "arm3": 0.54
+  }
+ },
+ {
+  "game": 0,
+  "turn": 4,
+  "opp_hand": [
+   "Basic {D} Energy",
+   "Basic {D} Energy",
+   "Basic {D} Energy",
+   "Boss's Orders",
+   "Cyrano",
+   "Lillie's Determination",
+   "Team Rocket's Petrel",
+   "Team Rocket's Petrel"
+  ],
+  "arm3_hand_top": [
+   [
+    "Cyrano",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    0.69
+   ],
+   [
+    "Boss's Orders",
+    0.54
+   ],
+   [
+    "Team Rocket's Petrel",
+    0.52
+   ],
+   [
+    "Lillie's Determination",
+    0.52
+   ],
+   [
+    "Energy Switch",
+    0.47
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Cyrano",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    0.68
+   ],
+   [
+    "Munkidori",
+    0.42
+   ],
+   [
+    "Boss's Orders",
+    0.42
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.42
+   ],
+   [
+    "Energy Switch",
+    0.34
+   ]
+  ],
+  "moves": {
+   "true": "play Team Rocket's Transceiver",
+   "none": "play Lillie's Determination",
+   "counter": "play Team Rocket's Transceiver",
+   "arm3": "play Team Rocket's Transceiver"
+  },
+  "p_true_move": {
+   "true": 0.74,
+   "none": 0.46,
+   "counter": 0.62,
+   "arm3": 0.52
+  }
+ },
+ {
+  "game": 0,
+  "turn": 6,
+  "opp_hand": [
+   "Basic {D} Energy",
+   "Basic {D} Energy",
+   "Boss's Orders",
+   "Lillie's Determination",
+   "Lillie's Determination",
+   "Team Rocket's Petrel"
+  ],
+  "arm3_hand_top": [
+   [
+    "Lillie's Determination",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    1.0
+   ],
+   [
+    "Boss's Orders",
+    1.0
+   ],
+   [
+    "Team Rocket's Petrel",
+    0.99
+   ],
+   [
+    "Basic {P} Energy",
+    0.08
+   ],
+   [
+    "Special Red Card",
+    0.06
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Lillie's Determination",
+    1.0
+   ],
+   [
+    "Basic {D} Energy",
+    1.0
+   ],
+   [
+    "Team Rocket's Petrel",
+    1.0
+   ],
+   [
+    "Boss's Orders",
+    1.0
+   ],
+   [
+    "Basic {P} Energy",
+    0.0
+   ],
+   [
+    "Cyrano",
+    0.0
+   ]
+  ],
+  "moves": {
+   "true": "play Jumbo Ice Cream",
+   "none": "use ability of Munkidori",
+   "counter": "play Jumbo Ice Cream",
+   "arm3": "play Jumbo Ice Cream"
+  },
+  "p_true_move": {
+   "true": 0.38,
+   "none": 0.25,
+   "counter": 0.36,
+   "arm3": 0.36
+  }
+ },
+ {
+  "game": 2,
+  "turn": 6,
+  "opp_hand": [
+   "Boss's Orders",
+   "Cornerstone Mask Ogerpon ex",
+   "Jumbo Ice Cream",
+   "Team Rocket's Watchtower"
+  ],
+  "arm3_hand_top": [
+   [
+    "Boss's Orders",
+    0.66
+   ],
+   [
+    "Team Rocket's Petrel",
+    0.56
+   ],
+   [
+    "Jumbo Ice Cream",
+    0.36
+   ],
+   [
+    "Team Rocket's Watchtower",
+    0.36
+   ],
+   [
+    "Lillie's Determination",
+    0.22
+   ],
+   [
+    "Psyduck",
+    0.21
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Boss's Orders",
+    0.39
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.39
+   ],
+   [
+    "Special Red Card",
+    0.31
+   ],
+   [
+    "Lillie's Determination",
+    0.31
+   ],
+   [
+    "Team Rocket's Petrel",
+    0.21
+   ],
+   [
+    "Jumbo Ice Cream",
+    0.21
+   ]
+  ],
+  "moves": {
+   "true": "attack (1453)",
+   "none": "play Team Rocket's Petrel",
+   "counter": "attack (1453)",
+   "arm3": "attack (1453)"
+  },
+  "p_true_move": {
+   "true": 0.36,
+   "none": 0.0,
+   "counter": 0.51,
+   "arm3": 0.41
+  }
+ },
+ {
+  "game": 2,
+  "turn": 10,
+  "opp_hand": [
+   "Basic {D} Energy",
+   "Cornerstone Mask Ogerpon ex",
+   "Jumbo Ice Cream",
+   "Pecharunt ex",
+   "Team Rocket's Transceiver",
+   "Team Rocket's Watchtower"
+  ],
+  "arm3_hand_top": [
+   [
+    "Jumbo Ice Cream",
+    0.54
+   ],
+   [
+    "Team Rocket's Watchtower",
+    0.53
+   ],
+   [
+    "Team Rocket's Petrel",
+    0.37
+   ],
+   [
+    "Lillie's Determination",
+    0.36
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.36
+   ],
+   [
+    "Psyduck",
+    0.36
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Cornerstone Mask Ogerpon ex",
+    1.0
+   ],
+   [
+    "Jumbo Ice Cream",
+    1.0
+   ],
+   [
+    "Team Rocket's Watchtower",
+    1.0
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.37
+   ],
+   [
+    "Special Red Card",
+    0.29
+   ],
+   [
+    "Lillie's Determination",
+    0.29
+   ]
+  ],
+  "moves": {
+   "true": "?",
+   "none": "?",
+   "counter": "?",
+   "arm3": "?"
+  },
+  "p_true_move": {
+   "true": 0.22,
+   "none": 0.17,
+   "counter": 0.08,
+   "arm3": 0.06
+  }
+ },
+ {
+  "game": 3,
+  "turn": 5,
+  "opp_hand": [
+   "Cyrano",
+   "Latias ex",
+   "Pecharunt ex",
+   "Pok\u00e9gear 3.0",
+   "Team Rocket's Petrel",
+   "Team Rocket's Watchtower"
+  ],
+  "arm3_hand_top": [
+   [
+    "Pok\u00e9gear 3.0",
+    0.5
+   ],
+   [
+    "Energy Switch",
+    0.43
+   ],
+   [
+    "Special Red Card",
+    0.42
+   ],
+   [
+    "Latias ex",
+    0.37
+   ],
+   [
+    "Lillie's Determination",
+    0.37
+   ],
+   [
+    "Night Stretcher",
+    0.35
+   ]
+  ],
+  "counter_hand_top": [
+   [
+    "Team Rocket's Transceiver",
+    0.46
+   ],
+   [
+    "Pok\u00e9gear 3.0",
+    0.46
+   ],
+   [
+    "Energy Switch",
+    0.37
+   ],
+   [
+    "Lillie's Determination",
+    0.37
+   ],
+   [
+    "Team Rocket's Petrel",
+    0.37
+   ],
+   [
+    "Boss's Orders",
+    0.37
+   ]
+  ],
+  "moves": {
+   "true": "attack (1453)",
+   "none": "play Lisia's Appeal",
+   "counter": "play Lisia's Appeal",
+   "arm3": "play Lisia's Appeal"
+  },
+  "p_true_move": {
+   "true": 0.56,
+   "none": 0.37,
+   "counter": 0.1,
+   "arm3": 0.19
+  }
+ }
+]

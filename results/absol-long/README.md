@@ -175,6 +175,28 @@ Most of those positions turn on revealed cards, which both estimates know. One e
 The rest need truly hidden cards: on turn 1, only the oracle plays Team Rocket's Watchtower. Occasionally the
 counter's exact memory beats arm 3's learned guess: a revealed Lisia's Appeal that arm 3's net had forgotten.
 
+
+### At 10k, five seeds (`hand_matters_s{0..4}_it10000.txt`)
+
+Same probe with each seed's arm 5, arm 1 and arm 3 at 10k, 400 games per seed (`A5=... A1=... A3=...`):
+
+| seed | arm 5 decisions | hand changes the move | arm 3's belief recovers it | counter recovers it |
+|---|---|---|---|---|
+| 0 | 27,447 | 11.3% | 75.8% | 71.9% |
+| 1 | 26,733 | 10.4% | 73.0% | 74.0% |
+| 2 | 24,313 | 10.4% | 76.6% | 77.0% |
+| 3 | 26,205 | 11.2% | 77.6% | 75.1% |
+| 4 | 25,871 | 8.3% | 71.8% | 72.4% |
+| **mean** | | **10.3%** | **75.0%** | **74.1%** |
+
+- **About one decision in ten depends on the hand**, and both public estimates recover the true-hand move about
+  three times in four there. The misses are about 2.5% of all decisions.
+- Seed 2 may be partly affected by the `--seed 0` resume default (see the seed caveat).
+- **The 8000 numbers above do not reproduce with the current code.** Rerunning the same checkpoints (identical
+  files) on the same 48 games gives the same 3,220 decisions, but the hand changes the move at 10.2% (not 9.6%)
+  and the estimates recover it 72.9% / 71.7% (not 66% / 67%). Over 400 games: 9.3% and 72.8% / 73.1%
+  (`hand_matters_s0_it8000_rerun.txt`). The cause is not found (the script is unchanged; possibly the engine build).
+  Use the 10k table.
 ## Seed 1 at 2000 (`matrix_s1_it2000.txt`)
 
 | pairing | win rate |

@@ -1,0 +1,4 @@
+== arm 5 vs arm 1, seed 1, both at 10k, 400 games (arm 3's belief from the same seed at 10k)
+decisions 26733; hand changes arm 5's move at 2779 (10.4%)
+  arm3     recovers the true-hand move: 73.0% where the hand matters, 95.1% overall
+  counter  recovers the true-hand move: 74.0% where the hand matters, 94.8% overall

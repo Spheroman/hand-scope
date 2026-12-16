@@ -1,0 +1,4 @@
+== rerun of the original 8000 setup (seed 0) with the current code, 400 games
+decisions 26682; hand changes arm 5's move at 2489 (9.3%)
+  arm3     recovers the true-hand move: 72.8% where the hand matters, 95.6% overall
+  counter  recovers the true-hand move: 73.1% where the hand matters, 94.8% overall
